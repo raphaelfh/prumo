@@ -8,6 +8,16 @@ const render1 = (...changes: FieldChange[]) => render(<ChangeList changes={chang
 const row = (name: string) => screen.getByText(name).closest('li') as HTMLElement;
 
 describe('ChangeList', () => {
+  it('queries that are the same on both sides: nothing else on either, never "Empty"', () => {
+    const same = {Embase: {query: 'a', state: 'written', base: ''}};
+    const {unmount} = render(<ClashSides fieldKey="protocol_metadata.database_queries" theirs={same} mine={same} />);
+    expect(screen.getAllByText('Nothing else')).toHaveLength(2);
+    expect(screen.queryByText('Empty')).toBeNull();
+    unmount();
+    render(<ClashSides fieldKey="protocol_metadata.database_queries" theirs={{}} mine={{}} />);
+    expect(screen.getAllByText('Empty')).toHaveLength(2);
+  });
+
   it('clamps a text of more than three lines, however short', () => {
     render(<ClashSides fieldKey="review_rationale" theirs={'a\n'.repeat(59) + 'a'} mine={'b\nb\nb'} />);
     expect(screen.getAllByRole('button', {name: 'Show more'})).toHaveLength(1);

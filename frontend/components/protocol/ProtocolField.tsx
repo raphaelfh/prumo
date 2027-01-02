@@ -58,13 +58,17 @@ export function ProtocolField({doc, fieldKey, idPrefix}: ProtocolFieldProps) {
   if (control === 'stage') return <StageField doc={doc} fieldKey={fieldKey} />;
   if (control === 'reviewType') return <ReviewTypeField doc={doc} />;
   if (fieldKey === 'search_strategy' && !idPrefix && announcesQueries(doc.ledger.read)) {
-    return <StrategyTabs doc={doc}>{(inTab) => <ValueField doc={doc} fieldKey={fieldKey} inTab={inTab} />}</StrategyTabs>;
+    return (
+      <StrategyTabs doc={doc}>
+        <ValueField doc={doc} fieldKey={fieldKey} bare />
+      </StrategyTabs>
+    );
   }
   return <ValueField doc={doc} fieldKey={fieldKey} idPrefix={idPrefix} />;
 }
 
-/** `inTab`: the tabs of the strategy draw its label. */
-function ValueField({doc, fieldKey, idPrefix, inTab = false}: ProtocolFieldProps & {inTab?: boolean}) {
+/** `bare`: without its label, which stands over the tabs of the strategy. */
+function ValueField({doc, fieldKey, idPrefix, bare = false}: ProtocolFieldProps & {bare?: boolean}) {
   const {value, setValue, onBlur, aiDraft, error} = useProtocolField<FieldValue>(doc, fieldKey);
   // Only a tag list has one; for any other field it stays empty.
   const tags = useListDraft(Array.isArray(value) ? value : NO_TAGS, setValue, {unique: true});
@@ -209,7 +213,7 @@ function ValueField({doc, fieldKey, idPrefix, inTab = false}: ProtocolFieldProps
     case 'prose':
       return (
         <div className="space-y-1.5">
-          {!inTab && head}
+          {!bare && head}
           <Textarea
             grip={false}
             {...common}

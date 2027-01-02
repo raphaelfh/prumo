@@ -1,8 +1,9 @@
 /** The search fields of the document over the real hook and the fake server. The test file brings its mocks. */
-import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, render, screen} from '@testing-library/react';
+import {focusManager, QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {act, render, screen, waitFor} from '@testing-library/react';
 import {http, HttpResponse} from 'msw';
 import {MemoryRouter} from 'react-router';
+import {expect} from 'vitest';
 
 import {ProtocolField} from '@/components/protocol/ProtocolField';
 import {ProtocolNotices} from '@/components/protocol/ProtocolNotices';
@@ -61,6 +62,16 @@ export function mountStrategy({values = {}, over = {}, read: given, idPrefix, dr
     fake,
     doc,
     setDrafting: (on: boolean) => act(() => void setDrafting(on)),
+    /** A colleague saves, and the page reads it as the window comes back. Taken at once when nothing is edited. */
+    colleagueSaves: async (written: Values) => {
+      fake.externalWrite(written);
+      const version = fake.versions();
+      act(() => focusManager.setFocused(false));
+      act(() => focusManager.setFocused(true));
+      await waitFor(() => expect(queryClient.getQueryData<ProtocolRead>(protocolKeys.document('p1'))?.base_version).toBe(version));
+      // The page takes it in the effect that follows.
+      await act(async () => undefined);
+    },
     goTo: (key: ProtocolFieldKey) => act(() => probe.goTo?.(key)),
     edits: () => editsOf(doc().form.getValues(), doc().ledger.read),
     queries: () => readValue(doc().form.getValues(), DATABASE_QUERIES) as unknown as Record<string, {query: string; state: string; base: string}>,

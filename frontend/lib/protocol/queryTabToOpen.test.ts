@@ -18,6 +18,9 @@ describe('queryTabToOpen', () => {
     const long = entry('x'.repeat(50_001));
     expect(open({Scopus: entry('a'), Embase: long}, {Scopus: entry('a'), Embase: long})).toBe('embase');
   });
+  it('an error before a difference', () => {
+    expect(open({Scopus: entry('new'), Embase: entry('x'.repeat(50_001))}, {Scopus: entry('old')})).toBe('embase');
+  });
   it('else the first with a query, else the first', () => {
     expect(open({Embase: entry('a')}, {Embase: entry('a')})).toBe('embase');
     expect(open({}, {})).toBe('scopus');

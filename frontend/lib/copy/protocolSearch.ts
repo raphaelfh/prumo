@@ -114,6 +114,7 @@ export const protocolSearch = {
     replaceTitle: 'Replace the strategy for {{name}}?',
     replaceBody: 'A person wrote or edited this text. The query converted from PubMed takes its place.',
     keepAsIs: 'Keep',
+    askedChanged: 'The strategy for {{name}} changed while you were asked. Nothing was written.',
     removeTitle: 'Remove the strategy for {{name}}?',
     removeBody: 'This database is not in your databases. Its text leaves the protocol when you save.',
 } as const;

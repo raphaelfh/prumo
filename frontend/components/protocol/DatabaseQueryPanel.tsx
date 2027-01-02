@@ -4,6 +4,7 @@ import {useRef, type ReactNode, type Ref} from 'react';
 import {describedBy, FieldError} from '@/components/protocol/FieldNotes';
 import {Button} from '@/components/ui/button';
 import {Textarea} from '@/components/ui/textarea';
+import {WHY_WAIT, type WriteWait} from '@/hooks/protocol/useWriteWait';
 import {t} from '@/lib/copy';
 import type {ProtocolSearchCopyKey} from '@/lib/copy/protocolSearch';
 import {noticesOf, type DatabaseQuery, type QueryTab} from '@/lib/protocol/databaseQueries';
@@ -12,15 +13,9 @@ import {fillCopy} from '@/lib/protocol/fillCopy';
 import {fingerprint} from '@/lib/search/convert/convert';
 
 /** Why the page converts nothing now. */
-export type ConvertOff = 'saving' | 'clash' | 'draft' | 'empty';
+export type ConvertOff = WriteWait | 'empty';
 
-const WHY_OFF: Record<ConvertOff, ProtocolSearchCopyKey | null> = {
-  // It lasts a moment: a sentence would only flash.
-  saving: null,
-  clash: 'offClash',
-  draft: 'offDraft',
-  empty: 'convertEmpty',
-};
+const WHY_OFF: Record<ConvertOff, ProtocolSearchCopyKey | null> = {...WHY_WAIT, empty: 'convertEmpty'};
 
 interface ConvertRowProps {
   id: string;

@@ -1,8 +1,9 @@
 /** The search strategy of each database, over the real hook and the fake server. */
+import {focusManager} from '@tanstack/react-query';
 import {act, fireEvent, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {toast} from 'sonner';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: vi.fn(async () => ({data: {session: {access_token: 'test-token'}}}))}},
@@ -11,7 +12,7 @@ vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}))
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn(), info: vi.fn()}}));
 
 import {DATABASES, mountStrategy, pubmedBox, queryBox, tab} from '@/components/protocol/__tests__/strategyPage';
-import {DATABASE_QUERIES} from '@/lib/protocol/fields';
+import {DATABASE_QUERIES, fieldId} from '@/lib/protocol/fields';
 import {convertFromPubmed, fingerprint, type Target} from '@/lib/search/convert/convert';
 import {protocolReadWith, readBeforeQueries} from '@/test/helpers/protocolFixtures';
 
@@ -42,6 +43,9 @@ const CHANGED = 'PubMed changed after this was converted.';
 const UNREAD = /^Could not read the PubMed strategy near ".+"\. Nothing was changed\.$/;
 
 beforeEach(() => vi.clearAllMocks());
+afterEach(() => focusManager.setFocused(undefined));
+
+const block = () => document.getElementById(fieldId(DATABASE_QUERIES));
 
 describe('the tabs', () => {
   it('without another database or a query: the field as it was', () => {
@@ -60,7 +64,7 @@ describe('the tabs', () => {
     });
     expect(screen.getAllByRole('tab').map((one) => one.textContent?.trim())).toEqual([
       'PubMed Base strategy',
-      'Scopus No strategy yet',
+      'Scopus\u00a0No strategy yet',
       'Embase',
       'LILACS Not in your databases',
       'MEDLINE (PubMed) Not in your databases',
@@ -102,6 +106,15 @@ describe('the tabs', () => {
     fireEvent.change(queryBox(), {target: {value: 'x'}});
     expect(queries()).toEqual({target: {query: 'x', state: 'written', base: ''}});
   });
+});
+
+it('the dot of a tab without a query goes with the last word of the name, also on a second line', () => {
+  mountStrategy({values: values()});
+  const name = within(tab(/^CINAHL/)).getByText(/^CINAHL/);
+  // A space that does not break holds the two together.
+  expect(name.firstChild?.textContent).toBe('CINAHL\u00a0');
+  expect(name.querySelector('svg')).toHaveClass('inline-block');
+  expect(tab(/^CINAHL/)).toHaveAccessibleName(/^CINAHL\sNo strategy yet$/);
 });
 
 describe('one database', () => {
@@ -290,7 +303,10 @@ describe('a query whose database is not in the list', () => {
     await open(/^LILACS/);
     await userEvent.clear(queryBox());
     expect(screen.queryByRole('tab')).toBeNull();
-    expect(document.activeElement).toContainElement(pubmedBox());
+    expect(block()).toHaveFocus();
+    expect(block()).toContainElement(pubmedBox());
+    // Seen as well as held, whatever brought the focus.
+    expect(block()).toHaveClass('focus:ring-2', 'focus:ring-ring');
     await userEvent.keyboard('abc');
     expect(pubmedBox()).toHaveValue(PUBMED);
   });
@@ -456,6 +472,218 @@ describe('"Go to field"', () => {
   it('without a database tab, the strategy’s own block', async () => {
     const {goTo} = mountStrategy({values: {search_strategy: PUBMED}});
     goTo(DATABASE_QUERIES);
-    await waitFor(() => expect(document.activeElement).toContainElement(pubmedBox()));
+    await waitFor(() => expect(block()).toHaveFocus());
+    expect(block()).toContainElement(pubmedBox());
   });
+});
+
+const SAID = (name: string) => `The strategy for ${name} changed while you were asked. Nothing was written.`;
+
+describe('an answer is for the text that was asked about', () => {
+  const mine = {Embase: entry('mine', 'written')};
+
+  it('Replace: a colleague’s text that came meanwhile stays, and a sentence says so', async () => {
+    const {queries, colleagueSaves} = mountStrategy({values: values(mine)});
+    await open(/^Embase/);
+    await userEvent.click(button('Convert from PubMed'));
+    await dialog();
+    const theirs = {Embase: entry('theirs', 'written')};
+    await colleagueSaves({[DATABASE_QUERIES]: theirs} as never);
+    expect(queries()).toEqual(theirs);
+    await answer('Replace');
+    expect(queries()).toEqual(theirs);
+    expect(toast.info).toHaveBeenCalledExactlyOnceWith(SAID('Embase'));
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['another text', {[DATABASE_QUERIES]: {LILACS: entry('theirs')}}],
+    ['the database in the list', {[DATABASES]: [...LIST, 'LILACS']}],
+  ])('Remove: %s that came meanwhile keeps the query', async (_, written) => {
+    const {queries, colleagueSaves} = mountStrategy({values: values({LILACS: entry('a')})});
+    await open(/^LILACS/);
+    await userEvent.click(button('Remove'));
+    await dialog();
+    await colleagueSaves(written as never);
+    const now = queries();
+    await answer('Remove');
+    expect(queries()).toEqual(now);
+    expect(now).toHaveProperty('LILACS');
+    expect(toast.info).toHaveBeenCalledExactlyOnceWith(SAID('LILACS'));
+  });
+
+  it('a query that is gone by then: nothing is written, and the focus is on the open tab', async () => {
+    const {queries, colleagueSaves} = mountStrategy({values: values({LILACS: entry('a')})});
+    await open(/^LILACS/);
+    await userEvent.click(button('Remove'));
+    await dialog();
+    await colleagueSaves({[DATABASE_QUERIES]: {}} as never);
+    await answer('Remove');
+    expect(queries()).toEqual({});
+    expect(toast.info).toHaveBeenCalledExactlyOnceWith(SAID('LILACS'));
+    await waitFor(() => expect(tab(/^PubMed/)).toHaveFocus());
+  });
+
+  it.each([
+    ['Convert again', 'Replace'],
+    ['Remove', 'Remove'],
+  ])('a draft that starts under the dialog of "%s": nothing is written', async (asks, answers) => {
+    const stored = {LILACS: entry('a', 'edited', 'f0')};
+    const {queries, setDrafting} = mountStrategy({values: values(stored)});
+    await open(/^LILACS/);
+    await userEvent.click(button(asks));
+    await dialog();
+    setDrafting(true);
+    await answer(answers);
+    expect(queries()).toEqual(stored);
+    expect(toast.info).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+});
+
+describe('a read that comes in the background', () => {
+  it('tabs that appear and go leave the PubMed box as it is, with its focus', async () => {
+    const {colleagueSaves} = mountStrategy({values: values({}, {[DATABASES]: ['PubMed']})});
+    const box = pubmedBox();
+    box.focus();
+    await colleagueSaves({[DATABASES]: ['PubMed', 'Embase']});
+    expect(tab(/^Embase/)).toBeInTheDocument();
+    expect(pubmedBox()).toBe(box);
+    expect(box).toHaveFocus();
+    await colleagueSaves({[DATABASES]: ['PubMed']});
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(pubmedBox()).toBe(box);
+    expect(box).toHaveFocus();
+  });
+
+  it('the panel that held the focus goes: the open tab has it, or the block without tabs', async () => {
+    const {colleagueSaves} = mountStrategy({values: values({LILACS: entry('a')}, {[DATABASES]: ['Embase']})});
+    await open(/^LILACS/);
+    act(() => queryBox().focus());
+    await colleagueSaves({[DATABASE_QUERIES]: {}} as never);
+    expect(tab(/^PubMed/)).toHaveFocus();
+    await open(/^Embase/);
+    act(() => button('Convert from PubMed').focus());
+    await colleagueSaves({[DATABASES]: []});
+    expect(block()).toHaveFocus();
+  });
+
+  it('a focus that is elsewhere is never moved', async () => {
+    const {colleagueSaves} = mountStrategy({values: values({LILACS: entry('a')})});
+    await open(/^LILACS/);
+    act(() => queryBox().focus());
+    const elsewhere = document.getElementById(fieldId(DATABASES)) as HTMLElement;
+    act(() => elsewhere.focus());
+    await colleagueSaves({[DATABASE_QUERIES]: {}} as never);
+    expect(elsewhere).toHaveFocus();
+  });
+
+  it('a tab that is gone is forgotten: a Discard brings it back closed', async () => {
+    const {doc} = mountStrategy({values: values({LILACS: entry('a')})});
+    await open(/^LILACS/);
+    await userEvent.clear(queryBox());
+    act(() => doc().discard());
+    expect(tab(/^LILACS/)).toHaveAttribute('aria-selected', 'false');
+    expect(tab(/^PubMed/)).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
+describe('an error is of one database', () => {
+  const LONG = 'x'.repeat(50_001);
+
+  it('its box alone is marked', async () => {
+    const {doc} = mountStrategy({values: values()});
+    await open(/^CINAHL/);
+    fireEvent.change(queryBox(), {target: {value: LONG}});
+    await act(async () => void (await doc().validate()));
+    expect(queryBox()).toHaveAttribute('aria-invalid', 'true');
+    await open(/^Embase/);
+    expect(queryBox()).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText(/at most 50000 characters/)).toBeNull();
+  });
+
+  it('a limit of all of them together is told in each', async () => {
+    const long = Object.fromEntries([1, 2, 3, 4].map((n) => [`Site ${n}`, entry('x'.repeat(50_000), 'written')]));
+    const {doc} = mountStrategy({values: values(long)});
+    await open(/^CINAHL/);
+    fireEvent.change(queryBox(), {target: {value: 'a'}});
+    await act(async () => void (await doc().validate()));
+    expect(queryBox()).toHaveAccessibleDescription(/200,?000/);
+    await open(/^Site 1/);
+    expect(queryBox()).toHaveAccessibleDescription(/200,?000/);
+  });
+
+  it('"Go to field" opens it before one that was only edited', async () => {
+    const {goTo} = mountStrategy({values: values()});
+    await open(/^Embase/);
+    fireEvent.change(queryBox(), {target: {value: 'fine'}});
+    await open(/^CINAHL/);
+    fireEvent.change(queryBox(), {target: {value: LONG}});
+    await open(/^PubMed/);
+    goTo(DATABASE_QUERIES);
+    await waitFor(() => expect(queryBox()).toHaveFocus());
+    expect(tab(/^CINAHL/)).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
+describe('"Keep this text" and "Remove"', () => {
+  const stored = {LILACS: entry('a', 'converted', 'f0')};
+  const bothAre = (off: boolean) => {
+    for (const name of ['Keep this text', 'Remove']) expect(button(name)).toHaveAttribute('aria-disabled', String(off));
+  };
+
+  it('are off while a save runs', async () => {
+    const {doc} = mountStrategy({values: values(stored)});
+    await open(/^LILACS/);
+    fireEvent.change(document.getElementById(fieldId(DATABASES)) as HTMLElement, {target: {value: 'ERIC'}});
+    bothAre(false);
+    let saving: Promise<unknown> = Promise.resolve();
+    act(() => {
+      saving = doc().save('');
+    });
+    bothAre(true);
+    await act(async () => void (await saving));
+    bothAre(false);
+  });
+
+  it('are off while a clash waits', async () => {
+    const {save, fake} = mountStrategy({values: values(stored)});
+    await open(/^LILACS/);
+    fireEvent.change(document.getElementById(fieldId(DATABASES)) as HTMLElement, {target: {value: 'ERIC'}});
+    fake.externalWrite({[DATABASES]: ['Scopus']});
+    expect(await save()).toBe('clash');
+    bothAre(true);
+  });
+
+  it('with an empty PubMed text "Remove" is on, and there is no query to keep the text for', async () => {
+    mountStrategy({values: values(stored, {search_strategy: ''})});
+    await open(/^LILACS/);
+    expect(button('Convert again')).toHaveAttribute('aria-disabled', 'true');
+    expect(button('Remove')).toHaveAttribute('aria-disabled', 'false');
+    noButton('Keep this text');
+    await userEvent.click(button('Remove'));
+    await answer('Remove');
+    expect(screen.queryByRole('tab', {name: /^LILACS/})).toBeNull();
+  });
+});
+
+it('the error of a text that could not be read stays in the tab where it was pressed', async () => {
+  mountStrategy({values: values({}, {search_strategy: '(asthma[tiab]'})});
+  await open(/^Embase/);
+  await userEvent.click(button('Convert from PubMed'));
+  expect(screen.getByRole('alert')).toHaveTextContent(UNREAD);
+  await open(/^Scopus/);
+  expect(screen.getByRole('alert')).toBeEmptyDOMElement();
+  await open(/^PubMed/);
+  expect(screen.getByRole('alert')).toBeEmptyDOMElement();
+});
+
+it('the label on screen is that of the box on screen', async () => {
+  mountStrategy({values: values()});
+  const label = screen.getByText('Search strategy', {selector: 'label'});
+  expect(label).toHaveAttribute('for', pubmedBox().id);
+  await open(/^Embase/);
+  expect(label).toHaveAttribute('for', queryBox().id);
+  await userEvent.click(label);
+  expect(queryBox()).toHaveFocus();
 });

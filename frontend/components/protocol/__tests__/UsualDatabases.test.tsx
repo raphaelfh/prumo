@@ -1,5 +1,5 @@
 /** The usual databases, one click each, in the document and in the panel of the Search view. */
-import {act, screen, within} from '@testing-library/react';
+import {act, fireEvent, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {describe, expect, it, vi} from 'vitest';
 
@@ -75,5 +75,70 @@ describe('UsualDatabases', () => {
     const {edits} = mountStrategy({read: readBeforeQueries(protocolReadWith({}))});
     await press('Embase');
     expect(edits()).toEqual({[DATABASES]: ['Embase']});
+  });
+
+  it('from a chip in the middle the focus goes to the next one', async () => {
+    mountStrategy();
+    await press('Embase');
+    expect(screen.getByRole('button', {name: 'Scopus'})).toHaveFocus();
+  });
+
+  it('the same name added twice is announced twice', async () => {
+    mountStrategy();
+    await press('Embase');
+    const first = screen.getByText('Added to Databases: Embase');
+    await userEvent.click(screen.getByRole('button', {name: 'Remove'}));
+    await press('Embase');
+    const second = screen.getByText('Added to Databases: Embase');
+    expect(second).not.toBe(first);
+  });
+
+  it('a key held down adds one: its repeats do nothing, and Tab still moves', () => {
+    mountStrategy();
+    const chip = screen.getByRole('button', {name: 'Embase'});
+    // False: the browser makes no click of it.
+    for (const key of ['Enter', ' ']) {
+      expect(fireEvent.keyDown(chip, {key, repeat: true})).toBe(false);
+      expect(fireEvent.keyDown(screen.getByRole('button', {name: 'Add all'}), {key, repeat: true})).toBe(false);
+      expect(fireEvent.keyDown(chip, {key})).toBe(true);
+    }
+    expect(fireEvent.keyDown(chip, {key: 'Tab', repeat: true})).toBe(true);
+  });
+
+  const allAre = (off: boolean) => {
+    for (const one of within(group() as HTMLElement).getAllByRole('button')) expect(one).toHaveAttribute('aria-disabled', String(off));
+  };
+
+  it('a draft runs: off, with the reason, and a press adds nothing', async () => {
+    const {edits, setDrafting} = mountStrategy({drafting: true});
+    allAre(true);
+    expect(screen.getByRole('button', {name: 'Embase'})).toHaveAccessibleDescription('Wait for the AI draft to end.');
+    await press('Embase');
+    await press('Add all');
+    expect(edits()).toEqual({});
+    setDrafting(false);
+    allAre(false);
+    expect(screen.getByRole('button', {name: 'Embase'})).not.toHaveAttribute('aria-describedby');
+  });
+
+  it('a clash waits: off, with the reason', async () => {
+    const {save, fake} = mountStrategy({values: {search_strategy: 'a'}});
+    fireEvent.change(document.getElementById(fieldId('search_strategy')) as HTMLElement, {target: {value: 'mine'}});
+    fake.externalWrite({search_strategy: 'theirs'});
+    expect(await save()).toBe('clash');
+    allAre(true);
+    expect(screen.getByRole('button', {name: 'Add all'})).toHaveAccessibleDescription('Choose between the versions of the protocol first.');
+  });
+
+  it('a save runs: off until it ends', async () => {
+    const {doc} = mountStrategy();
+    fireEvent.change(document.getElementById(fieldId('search_strategy')) as HTMLElement, {target: {value: 'mine'}});
+    let saving: Promise<unknown> = Promise.resolve();
+    act(() => {
+      saving = doc().save('');
+    });
+    allAre(true);
+    await act(async () => void (await saving));
+    allAre(false);
   });
 });

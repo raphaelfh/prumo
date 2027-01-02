@@ -253,9 +253,11 @@ function sidesOf(key: ProtocolFieldKey, theirs: FieldValue, mine: FieldValue): S
       ...differ.flatMap(({from, to, words}) => (words && from?.state === to?.state ? [words] : [])),
       ...(equal.length > 0 ? [fillCopy(t('protocol', 'querySame'), {names: equal.join(', ')})] : []),
     ];
+    // A chosen field can come to read the same on both sides.
+    const none = differ.length === 0 && pairs.length > 0 ? [t('protocol', 'clashNothingElse')] : null;
     return {
-      theirs: differ.map(({name, from}) => side(name, from)),
-      mine: differ.map(({name, to}) => side(name, to)),
+      theirs: none ?? differ.map(({name, from}) => side(name, from)),
+      mine: none ?? differ.map(({name, to}) => side(name, to)),
       common: common.join(' ') || undefined,
     };
   }
