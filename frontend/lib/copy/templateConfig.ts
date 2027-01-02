@@ -115,6 +115,8 @@ export const templateConfig = {
   diffLoadFailed:
     'The changes could not be read. Check your connection and try again.',
   diffLoading: 'Reading the changes…',
+  diffPublishedStay:
+    'Articles already published stay as they are until they are reopened, also where a question that is now required has no answer.',
   // D6: destructive rows only. The set behind it unions AI and system
   // proposals with human ones, so it can never say "answers".
   diffRecordedWork: 'Affects work already recorded',
