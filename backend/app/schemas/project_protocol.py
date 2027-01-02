@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 Criterion = Annotated[str, StringConstraints(min_length=1, max_length=500)]
 CriteriaList = Annotated[list[Criterion], Field(max_length=50)]
@@ -92,6 +92,39 @@ class ReviewStage(BaseModel):
     synthesis: ReviewStageState = "not_started"
 
 
+DatabaseQueryState = Literal["written", "converted", "edited"]
+_QUERIES_MAX_CHARS = 200_000
+
+
+class DatabaseQuery(BaseModel):
+    """The search query of one database other than PubMed."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    query: str = Field(min_length=1, max_length=50_000)
+    state: DatabaseQueryState = Field(
+        default="written",
+        description="Written by hand, converted from the PubMed strategy, or converted and then "
+        "changed by a person.",
+    )
+    base: str = Field(
+        default="",
+        max_length=32,
+        description="Fingerprint of the PubMed strategy it was converted from; empty when written.",
+    )
+
+
+def _bounded_in_all(queries: dict[str, DatabaseQuery]) -> dict[str, DatabaseQuery]:
+    if sum(len(entry.query) for entry in queries.values()) > _QUERIES_MAX_CHARS:
+        raise ValueError(f"The queries hold at most {_QUERIES_MAX_CHARS:,} characters in all")
+    return queries
+
+
+DatabaseQueries = Annotated[
+    dict[_DatabaseName, DatabaseQuery], Field(max_length=20), AfterValidator(_bounded_in_all)
+]
+
+
 class ProtocolMetadata(BaseModel):
     """PROSPERO 2025/2026 registration metadata (human-only; never sent to AI, ADR 0023)."""
 
@@ -112,6 +145,11 @@ class ProtocolMetadata(BaseModel):
     search_date_from: str = Field(default="", max_length=50)
     search_date_to: str = Field(default="", max_length=50)
     language_restrictions: str = Field(default="", max_length=1000)
+    database_queries: DatabaseQueries = Field(
+        default_factory=dict,
+        description="The query of each database other than PubMed, by database name. One value: "
+        "a write replaces every entry.",
+    )
     other_id_methods: str = Field(default="", max_length=4000)
     unpublished_studies: str = Field(default="", max_length=2000)
     published_search_url: str = Field(default="", max_length=1000)

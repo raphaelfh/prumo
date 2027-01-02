@@ -20,13 +20,16 @@ from app.services.protocol_amendments import AmendmentRow, Amendments
 from app.services.protocol_fields import PROTOCOL_FIELDS
 from app.services.protocol_history import AiDraft
 from app.services.protocol_labels import (
+    DATABASE_QUERIES,
     DESCRIPTION,
     EXCLUDE,
     FIELD_LABELS,
     GENERAL_CRITERIA,
     INCLUDE,
     field_name,
+    labelled_queries,
     printed,
+    rebased_queries,
 )
 from app.services.protocol_marks import Standing
 from app.services.protocol_needs import waiting_slots
@@ -217,12 +220,15 @@ def _amendment_row(row: AmendmentRow, inputs: WordInputs) -> tuple[Cell, ...]:
     def plain(text: str) -> Cell:
         return (Text(text),)
 
+    after = _compared(row.key, row.after, row.after_version)
+    if row.key == DATABASE_QUERIES:
+        after = (*(Text(said) for said in rebased_queries(row.before, row.after)), *after)
     return (
         plain(_ROW_NUMBERS.get(str(row.number), str(row.number))),
         plain(_date(row.date) if row.date else "Not recorded"),
         plain(field_name(row.key, inputs.labels)),
         _compared(row.key, row.before, row.before_version),
-        _compared(row.key, row.after, row.after_version),
+        after,
         plain(row.reason or _NO_REASON),
         plain("Yes" if row.screening_begun else "No"),
     )
@@ -387,6 +393,10 @@ def word_blocks(inputs: WordInputs) -> list[Block]:
         Heading("Information sources and search strategy", 1),
         *fields(_BEFORE_THE_STRATEGY),
         *_strategy(inputs),
+        *(
+            Text(query, label=label)
+            for label, query in labelled_queries(inputs.values[DATABASE_QUERIES])
+        ),
         *fields(_AFTER_THE_STRATEGY),
         Heading("Methods", 1),
         *fields(_METHODS),

@@ -669,3 +669,119 @@ async def test_a_page_that_does_not_know_the_key_keeps_it(db_session: AsyncSessi
     assert response.status_code == 200, response.text
     stored = await _column(db_session, pid, "protocol_metadata")
     assert (stored["planned_ai_use"], stored["funding"]) == ("Screening", "CNPq")
+
+
+_QUERIES = "protocol_metadata.database_queries"
+
+
+def _entry(query: str, state: str = "written", base: str = "") -> dict[str, str]:
+    return {"query": query, "state": state, "base": base}
+
+
+def _queries(value: dict[str, Any]) -> dict[str, Any]:
+    return {"protocol_metadata": {"database_queries": value}}
+
+
+async def _store_metadata(db: AsyncSession, pid: UUID, metadata: dict[str, Any]) -> None:
+    await db.execute(
+        text("UPDATE public.projects SET protocol_metadata = CAST(:m AS jsonb) WHERE id = :pid"),
+        {"m": json.dumps(metadata), "pid": str(pid)},
+    )
+    await db.flush()
+
+
+@pytest.mark.asyncio
+async def test_the_queries_are_saved_and_read_back(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    sent = {
+        "Embase.com": _entry("'asthma':ti", "converted", "1f0c"),
+        "__proto__": {"query": "a\nAND b"},
+    }
+
+    response = await _save(db_session, pid, 1, _queries(sent))
+
+    assert response.status_code == 200, response.text
+    whole = {**sent, "__proto__": _entry("a\nAND b")}
+    document = (await _get(db_session, pid))["document"]
+    assert document["protocol_metadata"]["database_queries"] == whole
+    assert (await _column(db_session, pid, "protocol_metadata"))["database_queries"] == whole
+    assert (await versions_of(db_session, pid))[-1]["changed_fields"] == [_QUERIES]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "stored",
+    [{}, {"database_queries": {"B": {"query": "b", "later": 1}, "A": {"query": " "}, "C": 5}}],
+    ids=["missing", "not-canonical"],
+)
+async def test_a_save_of_another_field_leaves_the_queries_as_stored(
+    stored: dict[str, Any], db_session: AsyncSession
+) -> None:
+    pid = await make_project(db_session)
+    await _store_metadata(db_session, pid, stored)
+    read = await _get(db_session, pid)
+    # A page sends back the whole document it read.
+    metadata = {**read["document"]["protocol_metadata"], "funding": "CNPq"}
+
+    response = await _save(db_session, pid, read["base_version"], {"protocol_metadata": metadata})
+
+    assert response.status_code == 200, response.text
+    column = await _column(db_session, pid, "protocol_metadata")
+    assert column["funding"] == "CNPq"
+    assert {k: v for k, v in column.items() if k == "database_queries"} == stored
+    last = (await versions_of(db_session, pid))[-1]
+    assert last["changed_fields"] == ["protocol_metadata.funding"]
+
+
+@pytest.mark.asyncio
+async def test_two_edits_of_the_queries_clash_as_one_value(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    other = await add_member(db_session, pid, "manager")
+    theirs, mine = {"Embase": _entry("a")}, {"Scopus": _entry("b", "edited", "1")}
+    await _save(db_session, pid, 1, _queries(theirs))
+
+    clash = await _save(db_session, pid, 1, _queries(mine), profile=other)
+
+    assert clash.status_code == 409, clash.text
+    shown = clash.json()["error"]["details"]["clashes"]
+    assert shown == [{"key": _QUERIES, "current": theirs}]
+    column = await _column(db_session, pid, "protocol_metadata")
+    assert column["database_queries"] == theirs
+
+    kept = await _save(db_session, pid, 1, _queries(mine), profile=other, keep=shown)
+
+    assert kept.status_code == 200, kept.text
+    document = kept.json()["data"]["document"]
+    assert document["protocol_metadata"]["database_queries"] == mine
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("value", "place"),
+    [
+        ({f"zzname{i}": {"query": "zztext"} for i in range(21)}, []),
+        ({"": {"query": "zztext"}}, ["", "[key]"]),
+        ({"zzname".ljust(121, "x"): {"query": "zztext"}}, ["zzname".ljust(121, "x"), "[key]"]),
+        ({"zzname": {"query": ""}}, ["zzname", "query"]),
+        ({"zzname": {"query": "zztext".ljust(50_001)}}, ["zzname", "query"]),
+        ({"zzname": {"query": "zztext", "base": "b" * 33}}, ["zzname", "base"]),
+        ({"zzname": {"query": "zztext", "state": "zztext"}}, ["zzname", "state"]),
+        ({"zzname": {"query": "zztext", "later": "zztext"}}, ["zzname", "later"]),
+        ({f"zzname{i}": {"query": "zztext".ljust(40_001)} for i in range(5)}, []),
+    ],
+    ids=["entries", "no-name", "long-name", "no-text", "long-text", "base", "state"]
+    + ["unknown-key", "all-together"],
+)
+async def test_refused_queries_are_told_by_their_place_alone(
+    value: dict[str, Any], place: list[str], db_session: AsyncSession
+) -> None:
+    pid = await make_project(db_session)
+
+    response = await _save(db_session, pid, 1, _queries(value))
+
+    assert response.status_code == 422, response.text
+    assert "zztext" not in response.text
+    (error,) = response.json()["error"]["details"]["errors"]
+    assert error["loc"] == ["body", "fields", "protocol_metadata", "database_queries", *place]
+    assert "zz" not in error["msg"]
+    assert await versions_of(db_session, pid) == []

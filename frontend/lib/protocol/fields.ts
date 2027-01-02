@@ -150,6 +150,7 @@ export const PROTOCOL_FIELDS: Record<ProtocolFieldKey, FieldSpec> = {
   'protocol_metadata.search_date_to': field('searches', 'date', 'searchDateToLabel', 'searchDateToAsk'),
   'protocol_metadata.language_restrictions': field('searches', 'line', 'languageRestrictionsLabel', 'languageRestrictionsAsk'),
   search_strategy: field('searches', 'prose', 'searchStrategyLabel', 'searchStrategyAsk'),
+  'protocol_metadata.database_queries': field('searches', 'queries', 'databaseQueriesLabel'),
   'protocol_metadata.other_id_methods': field('searches', 'prose', 'otherIdMethodsLabel', 'otherIdMethodsAsk', rare),
   'protocol_metadata.unpublished_studies': field('searches', 'prose', 'unpublishedStudiesLabel', 'unpublishedStudiesAsk', rare),
   'protocol_metadata.published_search_url': field('searches', 'url', 'publishedSearchUrlLabel', 'publishedSearchUrlAsk', rare),

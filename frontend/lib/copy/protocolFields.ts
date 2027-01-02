@@ -61,6 +61,7 @@ export const protocolFields = {
     languageRestrictionsAsk: 'Is there any language limit?',
     searchStrategyLabel: 'Search strategy',
     searchStrategyAsk: 'Which terms and filters will you use?',
+    databaseQueriesLabel: 'Search strategies for other databases',
     otherIdMethodsLabel: 'Other sources',
     otherIdMethodsAsk: 'How else will you find studies?',
     unpublishedStudiesLabel: 'Unpublished studies',

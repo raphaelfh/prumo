@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections import Counter
 from typing import Any
 
@@ -50,7 +51,7 @@ def _snap(**over: Any) -> dict[str, Any]:
 
 def test_registry_names_every_leaf_of_the_document_once() -> None:
     keys = [f.key for f in PROTOCOL_FIELDS]
-    assert len(keys) == len(set(keys)) == 68
+    assert len(keys) == len(set(keys)) == 69
     assert set(keys) == set(field_values(_snap()))
     assert {
         k.removeprefix("protocol_metadata.") for k in keys if k.startswith("protocol_metadata.")
@@ -63,7 +64,7 @@ def test_sections_hold_the_fields_of_the_spec_table() -> None:
     assert Counter(f.section for f in PROTOCOL_FIELDS) == {
         "question": 9,
         "eligibility": 27,
-        "searches": 8,
+        "searches": 9,
         "methods": 8,
         "registration": 16,
     }
@@ -300,3 +301,118 @@ def test_restored_columns_leave_a_column_an_old_snapshot_does_not_have() -> None
     columns = restored_columns(_snap(review_title="B", review_keywords=["k"]), target)
 
     assert columns == {"review_title": "A"}
+
+
+_QUERIES = "protocol_metadata.database_queries"
+_CONVERTED = {"query": "'asthma':ti,ab", "state": "converted", "base": "1f0c"}
+
+
+def _written(query: str) -> dict[str, str]:
+    return {"query": query, "state": "written", "base": ""}
+
+
+def test_the_queries_come_right_after_the_search_strategy() -> None:
+    keys = [f.key for f in PROTOCOL_FIELDS]
+    assert keys[keys.index("search_strategy") + 1] == _QUERIES
+
+
+@pytest.mark.parametrize(
+    ("raw", "value"),
+    [
+        ({"Embase": _CONVERTED}, {"Embase": _CONVERTED}),
+        ({"Embase": {"query": " a\n"}}, {"Embase": _written(" a\n")}),
+        ({"Embase": {**_CONVERTED, "later": 1}}, {"Embase": _CONVERTED}),
+        ({"Embase": {"query": "a", "state": "tested", "base": 5}}, {"Embase": _written("a")}),
+        ({"Embase": {"query": "a", "state": ["edited"]}}, {"Embase": _written("a")}),
+        ({"A": {"query": " \n"}, "B": {"query": 5}, "C": {}, "D": "text", "E": None}, {}),
+        ({"a.b": {"query": "x"}, "__proto__": {"query": "y"}},)
+        + ({"a.b": _written("x"), "__proto__": _written("y")},),
+        ([["Embase", "a"]], {}),
+        ("text", {}),
+        (None, {}),
+    ],
+    ids=["whole", "defaults", "unknown-key", "bad-state-and-base", "state-not-text", "left-out"]
+    + ["names", "list", "text", "missing"],
+)
+def test_the_queries_read_in_canonical_form(raw: Any, value: dict[str, Any]) -> None:
+    assert canonical_value(_QUERIES, raw) == value
+    snapshot = _snap(protocol_metadata={"database_queries": raw})
+    assert field_values(snapshot)[_QUERIES] == value
+    assert document_of(snapshot).protocol_metadata.database_queries == value
+
+
+def test_the_order_of_the_queries_is_no_change() -> None:
+    one, two = {"query": "a"}, {"query": "b"}
+    before = _snap(protocol_metadata={"database_queries": {"A": one, "B": two}})
+    after = _snap(protocol_metadata={"database_queries": {"B": two, "A": _written("a")}})
+    assert changed_keys(before, after) == []
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        {},
+        {"database_queries": None},
+        {"database_queries": "text"},
+        {"database_queries": {"B": {"query": "b", "later": 1}, "A": {"query": " "}, "C": 5}},
+    ],
+    ids=["missing", "null", "text", "entries"],
+)
+def test_an_edit_of_another_field_leaves_the_queries_as_stored(stored: dict[str, Any]) -> None:
+    edit = {"protocol_metadata.funding": "CNPq"}
+    column = merged_columns(_snap(protocol_metadata=stored), edit)["protocol_metadata"]
+
+    assert {k: v for k, v in column.items() if k == "database_queries"} == stored
+    assert json.dumps(column.get("database_queries")) == json.dumps(stored.get("database_queries"))
+    assert column["funding"] == "CNPq"
+
+
+def test_an_edit_of_the_queries_writes_the_whole_map() -> None:
+    stored = {"database_queries": {"A": {"query": "a"}, "B": {"query": " "}}}
+    edit = {_QUERIES: {"Embase": _CONVERTED}}
+    column = merged_columns(_snap(protocol_metadata=stored), edit)["protocol_metadata"]
+    assert column["database_queries"] == {"Embase": _CONVERTED}
+
+
+def test_a_query_sent_in_part_is_filled() -> None:
+    body = {"protocol_metadata": {"database_queries": {"LILACS": {"query": "a"}}}}
+    fields = ProtocolFieldsWrite.model_validate(body)
+    assert submitted_values(fields) == {_QUERIES: {"LILACS": _written("a")}}
+
+
+def _queries_body(queries: Any) -> dict[str, Any]:
+    return {"protocol_metadata": {"database_queries": queries}}
+
+
+def test_queries_at_every_bound_are_accepted() -> None:
+    full = {f"{i:0120}": {"query": "q" * 10_000, "base": "b" * 32} for i in range(20)}
+    for queries in ({}, full, {"A": {"query": "q" * 50_000}}):
+        ProtocolFieldsWrite.model_validate(_queries_body(queries))
+
+
+@pytest.mark.parametrize(
+    "queries",
+    [
+        {f"ZZNAME{i}": {"query": "zzquery"} for i in range(21)},
+        {"": {"query": "zzquery"}},
+        {"ZZNAME".ljust(121, "x"): {"query": "zzquery"}},
+        {"ZZNAME": {"query": ""}},
+        {"ZZNAME": {"query": "zzquery".ljust(50_001, "q")}},
+        {"ZZNAME": {"state": "written"}},
+        {"ZZNAME": {"query": "zzquery", "base": "b" * 33}},
+        {"ZZNAME": {"query": "zzquery", "state": "zzquery"}},
+        {"ZZNAME": {"query": "zzquery", "zzquery": "x"}},
+        {"ZZNAME": "zzquery"},
+        {f"ZZNAME{i}": {"query": "zzquery".ljust(40_001, "q")} for i in range(5)},
+        None,
+    ],
+    ids=["entries", "no-name", "long-name", "no-text", "long-text", "no-query", "base", "state"]
+    + ["unknown-key", "not-an-entry", "all-together", "null"],
+)
+def test_queries_out_of_bounds_are_refused_without_their_text(queries: Any) -> None:
+    with pytest.raises(ValidationError) as refused:
+        ProtocolFieldsWrite.model_validate(_queries_body(queries))
+
+    for error in refused.value.errors():
+        assert error["loc"][:2] == ("protocol_metadata", "database_queries")
+        assert "zz" not in error["msg"].lower()

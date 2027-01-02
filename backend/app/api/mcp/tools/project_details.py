@@ -50,7 +50,9 @@ _DESCRIPTION = (
     "in `fields` exactly as last read via get_project -- the write is refused if any of "
     "them changed meanwhile. Inside protocol_metadata send only the keys you change: a key "
     'left out is kept, and an explicit empty value ("", [] or false) clears it. Phases of '
-    "review_stage are kept the same way; not_started clears one. Every applied or refused change is audited. Returns the "
+    "review_stage are kept the same way; not_started clears one. database_queries is replaced "
+    "whole: send every entry to keep, and {} clears it. Every applied or refused change is "
+    "audited. Returns the "
     "before/after values of the changed fields; call get_project next to confirm."
 )
 

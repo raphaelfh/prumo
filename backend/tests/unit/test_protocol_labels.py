@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from app.schemas.protocol import ProtocolFieldValue
 from app.services import protocol_labels as labels
 from app.services.protocol_fields import PROTOCOL_FIELDS
 from app.services.protocol_page_service import page_labels
@@ -88,3 +89,24 @@ def test_every_registry_key_has_a_name(key: str) -> None:
 )
 def test_names_of_lists_and_elements(key: str, review_type: str, name: str) -> None:
     assert labels.field_name(key, page_labels(review_type)) == name
+
+
+_QUERIES = "protocol_metadata.database_queries"
+
+
+def _shown(value: ProtocolFieldValue) -> str | None:
+    return labels.printed(_QUERIES, value, type_chosen=True, living_set=True)
+
+
+def test_the_queries_print_by_database() -> None:
+    value: ProtocolFieldValue = {
+        "Scopus": {"query": "c", "state": "edited", "base": "1"},
+        "LILACS": {"query": "b\nAND d", "state": "written", "base": ""},
+        "Embase": {"query": "a", "state": "converted", "base": "1"},
+    }
+    assert _shown(value) == (
+        "Embase (converted from PubMed, not run on the site):\na\n\n"
+        "LILACS:\nb\nAND d\n\n"
+        "Scopus (converted from PubMed, then edited, not run on the site):\nc"
+    )
+    assert _shown({}) is None

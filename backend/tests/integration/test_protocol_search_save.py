@@ -420,6 +420,11 @@ async def test_the_same_request_again_adds_nothing(
 
 
 _MARKER = "zzmarkerkey"
+_IN_QUERIES = "body.fields.protocol_metadata.database_queries"
+
+
+def _queries(value: dict[str, Any]) -> dict[str, Any]:
+    return {"fields": {"protocol_metadata": {"database_queries": value}}}
 
 
 @pytest.mark.usefixtures("logging_set_up")
@@ -432,6 +437,21 @@ _MARKER = "zzmarkerkey"
         ({"fields": {"protocol_metadata": {_MARKER: "A"}}}, "body.fields.protocol_metadata.*"),
         ({"keep": [{"key": _TEXT, "current": {_MARKER: 5}}]}, "body.keep.0.current"),
         ({_MARKER: "A"}, "body.*: Extra inputs"),
+        (_queries({_MARKER: {"query": ""}}), f"{_IN_QUERIES}.*.query: String"),
+        (_queries({_MARKER: {"query": _MARKER.ljust(50_001)}}), f"{_IN_QUERIES}.*.query: String"),
+        (_queries({_MARKER: {"query": _MARKER, "base": "b" * 33}}), f"{_IN_QUERIES}.*.base"),
+        (_queries({_MARKER: {"query": _MARKER, "state": _MARKER}}), f"{_IN_QUERIES}.*.state"),
+        (_queries({_MARKER: {"query": _MARKER, f"{_MARKER}2": "A"}}), f"{_IN_QUERIES}.*.*: Extra"),
+        (_queries({_MARKER.ljust(121, "x"): {"query": _MARKER}}), f"{_IN_QUERIES}.*.*: String"),
+        (_queries({"": {"query": _MARKER}}), f"{_IN_QUERIES}.*.*: String"),
+        (
+            _queries({f"{_MARKER}{i}": {"query": _MARKER} for i in range(21)}),
+            f"{_IN_QUERIES}: Dictionary",
+        ),
+        (
+            _queries({f"{_MARKER}{i}": {"query": _MARKER.ljust(40_001)} for i in range(5)}),
+            f"{_IN_QUERIES}: Value error, The queries hold at most 200,000 characters in all",
+        ),
         ({f"{_MARKER}\x00": "A"}, "NUL character"),
         ({"fields": {"protocol_metadata": {f"{_MARKER}\x00": "A"}}}, "NUL character"),
         (
@@ -446,6 +466,15 @@ _MARKER = "zzmarkerkey"
         "metadata",
         "current",
         "body",
+        "query-blank",
+        "query-long",
+        "query-base",
+        "query-state",
+        "query-key",
+        "query-name-long",
+        "query-name-blank",
+        "query-entries",
+        "query-all-together",
         "nul",
         "nul-deep",
         "known-key",
@@ -466,6 +495,16 @@ async def test_a_refused_key_is_not_repeated(
     assert _MARKER not in response.text
     assert_sent_nowhere(_MARKER, exporter, logs, caplog)
     assert await api.counts() == (0, 0)
+
+
+async def test_the_queries_are_saved_with_the_search(api: _Api) -> None:
+    await api.work_on(text_mode("asthma"))
+
+    data = await api.saved(**_queries({"LILACS": {"query": "tw:asma"}}))
+
+    assert data["document"]["protocol_metadata"]["database_queries"] == {
+        "LILACS": {"query": "tw:asma", "state": "written", "base": ""}
+    }
 
 
 async def test_a_frozen_version_1_document_has_no_review_key(api: _Api) -> None:

@@ -8,13 +8,14 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app.repositories.protocol_version_repository import VersionFacts
-from app.services.protocol_fields import field_values
+from app.services.protocol_fields import PROTOCOL_FIELDS, field_values
 from app.services.protocol_history import (
     AiDraft,
     ai_drafts,
     ai_marked_fields,
     changed_since,
     eligibility_changes_since,
+    field_is_empty,
     field_origins,
     last_writes,
     protocol_is_empty,
@@ -377,3 +378,11 @@ def test_a_field_the_ai_emptied_is_not_drafted(history, expected):
     assert {key: draft.version.number for key, draft in drafts.items()} == (
         {} if expected is None else {_T: expected}
     )
+
+
+def test_the_queries_are_empty_without_an_entry():
+    (field,) = [f for f in PROTOCOL_FIELDS if f.kind == "queries"]
+    entry = {"Embase": {"query": "a", "state": "written", "base": ""}}
+    for was_set in (True, False):
+        assert field_is_empty(field, {}, was_set=was_set)
+        assert not field_is_empty(field, entry, was_set=was_set)

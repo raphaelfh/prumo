@@ -13,8 +13,9 @@ from __future__ import annotations
 import copy
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast, get_args
 
+from app.schemas.project_protocol import DatabaseQueryState
 from app.schemas.protocol import (
     REVIEW_STAGE_PHASES,
     REVIEW_STAGE_STATES,
@@ -159,7 +160,11 @@ PROTOCOL_FIELDS: tuple[ProtocolField, ...] = (
         {"databases": 1},
     ),
     _plain("search_strategy", "searches", needed=1),
-    *_meta("searches", ("published_search_url",)),
+    *_meta(
+        "searches",
+        ("database_queries", "published_search_url"),
+        {"database_queries": "queries"},
+    ),
     *_meta(
         "methods",
         (
@@ -287,7 +292,7 @@ DRAFT_RULES: Mapping[str, DraftRule] = {
         "same_author_existing_review",
     ),
     **_rule("never", "picots_enabled"),
-    **_meta_rule("never", "is_living_review", "review_stage", "planned_ai_use"),
+    **_meta_rule("never", "is_living_review", "review_stage", "planned_ai_use", "database_queries"),
 }
 
 #: The ``projects`` columns a snapshot carries (the switch lives in ``settings``).
@@ -337,6 +342,21 @@ def _stage(raw: Any) -> dict[str, str]:
     }
 
 
+def _queries(raw: Any) -> dict[str, dict[str, str]]:
+    """The entries with a text query, each with its state and base; any other is left out."""
+    found: dict[str, dict[str, str]] = {}
+    for name, entry in raw.items() if isinstance(raw, Mapping) else ():
+        query = _text(entry.get("query")) if isinstance(entry, Mapping) else ""
+        if query.strip():
+            state = entry.get("state")
+            found[name] = {
+                "query": query,
+                "state": state if state in get_args(DatabaseQueryState) else "written",
+                "base": _text(entry.get("base")),
+            }
+    return found
+
+
 def _read(field: ProtocolField, raw: Any) -> ProtocolFieldValue:
     if field.kind == "list":
         return string_list(raw)
@@ -344,6 +364,8 @@ def _read(field: ProtocolField, raw: Any) -> ProtocolFieldValue:
         return raw is True
     if field.kind == "stage":
         return _stage(raw)
+    if field.kind == "queries":
+        return _queries(raw)
     if field.kind == "choice" and not field.path:
         return raw if isinstance(raw, str) else None
     return _text(raw)
@@ -408,8 +430,9 @@ def merged_columns(
     """Whole new values for the columns the edits touch; the switch is not a column here.
 
     A column keeps every stored key the registry does not know, and a PICOTS column
-    also the stored form of every slot the edits leave alone. Only the registry's
-    leaves of the touched columns are overwritten, in canonical form.
+    also the stored form of every slot the edits leave alone. The queries by database
+    are kept as stored too, unless they are edited. Only the registry's other leaves of
+    the touched columns are overwritten, in canonical form.
     """
     current = field_values(snapshot)
     touched = [_BY_KEY[key] for key in edits]
@@ -426,6 +449,8 @@ def merged_columns(
             result.update({slot: {} for slot in slots})  # a stored bare string or legacy pair
         for field in fields:
             if column == _PICOTS and field.path[0] not in slots:
+                continue
+            if field.kind == "queries" and field.key not in edits:
                 continue
             target = result
             for part in field.path[:-1]:

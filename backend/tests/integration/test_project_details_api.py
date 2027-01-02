@@ -202,6 +202,7 @@ _FILLED: dict[str, Any] = {
     "search_date_from": "2000-01-01",
     "search_date_to": "2026-01-01",
     "language_restrictions": "None",
+    "database_queries": {"Embase": {"query": "a", "state": "converted", "base": "1"}},
     "other_id_methods": "Citation chasing",
     "unpublished_studies": "Registries",
     "published_search_url": "https://example.org/search",

@@ -38,9 +38,9 @@ from app.utils.nul import nul_path
 from app.utils.opaque_cursor import INT4_MAX
 
 ProtocolSection = Literal["question", "eligibility", "searches", "methods", "registration"]
-ProtocolFieldKind = Literal["text", "list", "choice", "bool", "stage", "switch"]
+ProtocolFieldKind = Literal["text", "list", "choice", "bool", "stage", "switch", "queries"]
 ProtocolOrigin = Literal["edit", "ai_draft", "agent", "restore", "baseline", "external"]
-ProtocolFieldValue = str | bool | list[str] | dict[str, str] | None
+ProtocolFieldValue = str | bool | list[str] | dict[str, str] | dict[str, dict[str, str]] | None
 
 REVIEW_STAGE_PHASES = ("pilot", "searching", "screening", "extraction", "rob", "synthesis")
 REVIEW_STAGE_STATES = ("not_started", "started", "completed")
@@ -51,7 +51,7 @@ def _not_started() -> dict[str, str]:
 
 
 class ProtocolMetadataRead(BaseModel):
-    """``ProtocolMetadata`` without its bounds: the same 37 keys and defaults."""
+    """``ProtocolMetadata`` without its bounds: the same 38 keys and defaults."""
 
     original_language_title: str = ""
     review_question: str = ""
@@ -63,6 +63,7 @@ class ProtocolMetadataRead(BaseModel):
     search_date_from: str = ""
     search_date_to: str = ""
     language_restrictions: str = ""
+    database_queries: dict[str, dict[str, str]] = Field(default_factory=dict)
     other_id_methods: str = ""
     unpublished_studies: str = ""
     published_search_url: str = ""
@@ -224,7 +225,7 @@ class ProtocolSave(BaseModel):
     )
     keep: list[ProtocolClash] = Field(
         default_factory=list,
-        max_length=68,
+        max_length=69,
         description='"Keep mine": the clashes a refusal showed, sent with the same fields and '
         "the same ``base_version``. A kept field is written only while its stored value is still "
         "the ``current`` shown; otherwise it clashes again. An entry for a field that does not "

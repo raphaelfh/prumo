@@ -136,13 +136,16 @@ def ai_marked_fields(history: Sequence[VersionFacts], stale: Collection[str]) ->
 
 
 def field_is_empty(field: ProtocolField, value: ProtocolFieldValue, *, was_set: bool) -> bool:
-    """Text and lists are empty by content; a choice, flag or stage only once someone set it."""
+    """Text, lists and queries are empty by content; a choice, flag or stage only once
+    someone set it."""
     if field.kind == "switch":
         return True
     if field.kind == "text":
         return not (isinstance(value, str) and value.strip())
     if field.kind == "list":
         return not (isinstance(value, list) and any(item.strip() for item in value))
+    if field.kind == "queries":
+        return not value
     return not was_set or value is None or value == ""
 
 
