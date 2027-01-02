@@ -8,6 +8,7 @@
  */
 import {createClient} from '@supabase/supabase-js';
 import {signedFetch} from '@/integrations/signedFetch';
+import {t} from '@/lib/copy';
 import type {Database} from './types';
 import {
     IS_LOCAL_SUPABASE,
@@ -17,13 +18,14 @@ import {
     SUPABASE_URL,
 } from '@/config/supabase-env';
 
-// Dev validation to aid debugging
-if (import.meta.env.DEV && (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY)) {
-  console.warn(
-    '[Supabase] Missing environment variables. Expected:\n' +
-    '  URL: VITE_SUPABASE_URL\n' +
-    '  KEY: VITE_SUPABASE_PUBLISHABLE_KEY (or VITE_SUPABASE_ANON_KEY)'
-  );
+// Without these settings createClient throws below, before React renders: say why
+// here, or the page stays blank. Styled inline, since no stylesheet is sure to load.
+if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
+  const notice = document.createElement('p');
+  notice.setAttribute('role', 'alert');
+  notice.style.cssText = 'max-width:36rem;margin:20vh auto;padding:0 1.5rem;font:1.125rem/1.6 system-ui,sans-serif';
+  notice.textContent = t('common', 'missingSettings');
+  document.getElementById('root')?.replaceChildren(notice);
 }
 
 if (import.meta.env.DEV && IS_LOCAL_SUPABASE && SUPABASE_URL && !isLocalSupabaseUrl(SUPABASE_URL)) {

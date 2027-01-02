@@ -38,7 +38,7 @@ export const auth = {
     featureQualityDesc: 'Run unified review workflows with full traceability',
     featureExtractionTitle: 'Data extraction',
     featureExtractionDesc: 'Extract and harmonize data with full traceability',
-    rightsReserved: 'All rights reserved',
+    openSource: 'Open source, AGPL-3.0',
 
     // Login form
     sessionEnded: 'Your session ended. Sign in to go on.',
