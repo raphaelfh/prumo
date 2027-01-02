@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2027-01-01
+last_reviewed: 2027-01-02
 owner: '@raphaelfh'
 ---
 
@@ -252,6 +252,9 @@ Canonical frontend vars (set in the Vercel project for Production + Preview):
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | yes | Supabase publishable (anon) key. `VITE_SUPABASE_ANON_KEY` is accepted as a fallback. |
 | `VITE_SITE_URL` | yes | Auth redirect base for the sign-up-confirmation and password-reset e-mails (`getAuthRedirectBaseUrl` in `frontend/pages/Auth.tsx`; falls back to `window.location.origin` when unset). Must equal the production origin **and** be allow-listed in Supabase — see [Supabase auth redirects](#supabase-auth-redirects-the-silent-failure) below. |
 | `VITE_SUPABASE_ENV` | optional | `local` points the client at the local Supabase URL; anything else (or unset) means `production`. |
+
+A build without the Supabase URL or key shows a notice that names both, in place
+of the app (`frontend/integrations/supabase/client.ts`).
 
 #### The welcome page is static, in two languages
 
@@ -627,7 +630,8 @@ owner. It is the deploy safety net, not a gate.
    build. **Only the 6-hourly scheduled run fails on a mismatch.** A
    push-triggered run polls (up to ~10 min) and then merely warns, because
    it races the build it is verifying; the scheduled run checks a settled
-   deploy.
+   deploy. When `backend/` is the same in both commits, the scheduled run
+   warns too: the deploy was missed, but the server runs the right code.
 3. **Worker** — `/health.checks.worker_ready` must be `true`; again only
    the scheduled run fails.
 
