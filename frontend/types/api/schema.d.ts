@@ -14429,8 +14429,12 @@ export interface components {
          *     ``ready_count`` counts those of them who finished. That a manager did is told
          *     only to themselves and to a caller who sees the others' work (ADR-0012), and
          *     ``reviewers_ready`` holds only the caller's own entry for everybody else.
+         *     ``answered_count`` counts those of them who answered, null for a caller who does
+         *     not see the others' work.
          */
         RunReadyStateResponse: {
+            /** Answered Count */
+            answered_count: number | null;
             /** Ready Count */
             ready_count: number;
             /** Reviewer Count */
@@ -14815,6 +14819,8 @@ export interface components {
          *     (article_id, template_id) scope.
          */
         RunViewResponse: {
+            /** Answered Count */
+            answered_count?: number | null;
             /** Consensus Decisions */
             consensus_decisions: components["schemas"]["ConsensusDecisionResponse"][];
             /** Current Values */

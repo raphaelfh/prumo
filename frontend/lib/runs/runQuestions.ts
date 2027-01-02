@@ -125,7 +125,8 @@ export function startConsensusQuestion(kind: RunScreenKind, p: { ready: number; 
 
 /** Null when nothing is missing. */
 export function finalizeQuestion(p: {
-  participants: number;
+  /** Of the people the run waits for, how many answered. Null: not known, or nobody else to wait for. */
+  answered: number | null;
   expected: number;
   singleFiller: number;
   /** Required questions nobody answered (quality assessment has no gate on them). */
@@ -139,9 +140,9 @@ export function finalizeQuestion(p: {
   if (p.unused > 0) lines.push(counted(p.unused, t('runs', 'finalizeUnusedOne'), t('runs', 'finalizeUnused')));
   if (p.dropped > 0) lines.push(counted(p.dropped, t('runs', 'finalizeDroppedOne'), t('runs', 'finalizeDropped')));
   if (p.unanswered > 0) lines.push(t('runs', 'finalizeUnanswered').replace('{{count}}', String(p.unanswered)));
-  if (p.participants < p.expected) {
+  if (p.answered !== null && p.answered < p.expected) {
     lines.push(t('runs', 'finalizeMissingReviewers')
-      .replace('{{count}}', String(p.participants)).replace('{{total}}', String(p.expected)));
+      .replace('{{count}}', String(p.answered)).replace('{{total}}', String(p.expected)));
   }
   if (p.singleFiller > 0) lines.push(t('runs', 'finalizeSingleFiller').replace('{{count}}', String(p.singleFiller)));
   if (lines.length === 0) return null;

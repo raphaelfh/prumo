@@ -138,12 +138,9 @@ export function RunStatus({ open, onOpenChange }: { open?: boolean; onOpenChange
     if (alone) return t('runs', 'stageExplainExtractAlone');
     return t('runs', isArbiter ? 'stageExplainExtractArbiter' : 'stageExplainExtract');
   };
-  // A blind caller is sent their own answers only, so what they see counts nobody.
-  const answered = hasReviewers && !isBlind && t('runs', 'reviewersAnswered')
-    .replace('{{count}}', String(reviewers.count))
-    .replace('{{required}}', String(reviewers.required));
+  const answered = hasReviewers && reviewers.answered !== null && fill(t('runs', 'reviewersAnswered'), reviewers.answered, reviewers.expected);
   const finished = (copy: 'reviewersReadyHint' | 'chipReadyLabel') =>
-    hasReviewers && reviewers.ready != null && reviewers.readyTotal != null && fill(t('runs', copy), reviewers.ready, reviewers.readyTotal);
+    hasReviewers && reviewers.ready != null && fill(t('runs', copy), reviewers.ready, reviewers.expected);
   const reviewersLine = answered
     ? [answered, finished('reviewersReadyHint')].filter(Boolean).join(' · ')
     : finished('chipReadyLabel');

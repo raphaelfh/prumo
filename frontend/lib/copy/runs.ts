@@ -120,7 +120,7 @@ export const runs = {
   // Reviewers
   reviewersDiffer: '{{count}} differ',
   reviewersReadyHint: '{{done}}/{{total}} finished',
-  reviewersAnswered: '{{count}} of {{required}} reviewers answered',
+  reviewersAnswered: '{{done}} of {{total}} reviewers answered',
   // Status popover (role / blind reveal)
   blindSuffix: 'blind',
   reveal: 'Reveal reviewers',

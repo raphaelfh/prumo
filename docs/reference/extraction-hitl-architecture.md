@@ -978,9 +978,10 @@ publish, AI), keep it in the page-specific component.
   is to review, and a manager or consensus member once they answered or finished
   in the run; with no reviewer in the project, the managers. N is how many of
   them finished. That a manager did is told only to them and to an unblinded
-  caller. `articles_ready_to_compare` applies the same rule to a worklist, for
-  whoever may start consensus, and leaves out an article they have to themselves
-  (`others` is `none`): there is nothing to compare.
+  caller. How many of the same people answered (`answered_count`) is null for a
+  blinded caller. `articles_ready_to_compare` applies the same rule to a
+  worklist, for whoever may start consensus, and leaves out an article they have
+  to themselves (`others` is `none`): there is nothing to compare.
   WHO marked ready is peer-attributable participation metadata (ADR-0012): the
   API scrubs `reviewers_ready` to the caller's own entry unless the caller is
   unblinded (`peers_revealed`). Single home of the scrub:

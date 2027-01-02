@@ -88,7 +88,9 @@ def _fake_run(*, kind: str = "extraction", stage: str = "finalized") -> SimpleNa
 
 @pytest.mark.asyncio
 async def test_mark_ready_endpoint_returns_hint() -> None:
-    summary = RunReadyStateResponse(ready_count=2, reviewer_count=3, reviewers_ready=[uuid4()])
+    summary = RunReadyStateResponse(
+        ready_count=2, answered_count=None, reviewer_count=3, reviewers_ready=[uuid4()]
+    )
     db = AsyncMock()
     with (
         patch(f"{_EP}.load_run_for_member", AsyncMock(return_value=_run_summary())),

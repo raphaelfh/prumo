@@ -211,9 +211,12 @@ class RunReadyStateResponse(BaseModel):
     manager who answered or finished here; with no reviewer, the managers.
     ``ready_count`` counts those of them who finished. That a manager did is told
     only to themselves and to a caller who sees the others' work (ADR-0012), and
-    ``reviewers_ready`` holds only the caller's own entry for everybody else."""
+    ``reviewers_ready`` holds only the caller's own entry for everybody else.
+    ``answered_count`` counts those of them who answered, null for a caller who does
+    not see the others' work."""
 
     ready_count: int
+    answered_count: int | None
     reviewer_count: int
     reviewers_ready: list[UUID]
 
@@ -461,6 +464,7 @@ class RunViewResponse(RunDetailResponse):
     instances: list[RunViewInstance]
     # See RunReadyStateResponse; 0 in a run that is pending or cancelled.
     ready_count: int = 0
+    answered_count: int | None = None
     reviewer_count: int = 0
     reviewers_ready: list[UUID] = Field(default_factory=list)
     others: OthersOnRun | None = Field(default=None, description=OTHERS_DESCRIPTION)
