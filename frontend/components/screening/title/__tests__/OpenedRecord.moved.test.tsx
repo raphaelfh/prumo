@@ -1,6 +1,6 @@
 /**
  * A record opened from a list, when what stands under the person changes: a colleague settles it
- * meanwhile, what had the focus goes, or the record is not there. The rest is in `OpenedRecord.test.tsx`.
+ * meanwhile, what had the focus goes, the person leaves, or the record is not there. The rest is in `OpenedRecord.test.tsx`.
  */
 import {act, cleanup, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -18,6 +18,7 @@ vi.mock('@/services/articleScopeService', async () =>
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 
 import {stopAnswerClock} from '@/test/helpers/answerClock';
+import {held} from '@/test/helpers/held';
 import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {
   ONE,
@@ -38,6 +39,8 @@ import {
   noteField,
   CHANGEABLE,
   DIFFER,
+  elsewhere,
+  navigate,
 } from '@/test/helpers/openedRecord';
 
 settleRequestsBetweenTests();
@@ -203,5 +206,26 @@ describe('OpenedRecord: a record that is not there', () => {
     mount(ONE, 'title_abstract&read=1&article=nobody');
     await waitFor(() => expect(address()).toBe('title_abstract'));
     expect(await within(screen.getByRole('main')).findByText(GONE)).toBeInTheDocument();
+  });
+});
+
+describe('OpenedRecord: the person leaves while it is saved', () => {
+  it('another section pressed while a change is saved stays, also when the save ends before its page is drawn', async () => {
+    const {state} = backend({1: CHANGEABLE});
+    const save = held();
+    state.hold = save.promise;
+    mount(ONE, 'title_abstract&show=all&article=art1');
+    await reading('Barros');
+    key('i');
+    expect(await screen.findByText('Saving…')).toBeInTheDocument();
+    // As in the browser: inside `act` React does not draw a page that waited, once another update came between.
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
+    void navigate('/projects/p1?tab=overview');
+    save.release();
+    await waitFor(() => expect(live()).toHaveTextContent('Barros 2020: Include saved'));
+    elsewhere.release();
+    expect(await screen.findByText('Another section')).toBeInTheDocument();
+    expect(address()).toBe('?tab=overview');
+    vi.unstubAllGlobals();
   });
 });

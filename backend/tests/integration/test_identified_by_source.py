@@ -968,7 +968,9 @@ async def test_a_large_project_is_read_in_one_statement(db_session: AsyncSession
     }
     assert rows == unanalyzed
     assert len(seen) == 1
-    assert rows == await read_within(db_session, "2s", lambda: identified_by_source(db_session, pid))
+    assert rows == await read_within(
+        db_session, "2s", lambda: identified_by_source(db_session, pid)
+    )
 
     with _statements(db_session) as counted:
         await prisma_counts(db_session, pid)
