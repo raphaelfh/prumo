@@ -343,10 +343,11 @@ class ScreeningRepository:
         project_id: UUID,
         hold: timedelta,
         assignment_ids: Sequence[UUID] | None = None,
+        without: UUID | None = None,
     ) -> list[tuple[ScreeningDecision, bool]]:
         """Each reviewer's latest counted answer per assignment of the project, with whether it
         is settled: ``hold`` old, or its reviewer has a later answer, withdrawn or not, on
-        another assignment of the same phase."""
+        another assignment of the same phase. The answer ``without`` counts as taken back."""
         cutoff = func.statement_timestamp() - hold
         stmt = (
             select(
@@ -367,6 +368,8 @@ class ScreeningRepository:
                 ANSWER.id.desc(),
             )
         )
+        if without is not None:
+            stmt = stmt.where(ANSWER.id != without)
         stmt = _narrowed(stmt, ScreeningAssignment.id, assignment_ids)
         # Of one record too: ``_answered_past`` reads the whole project.
         async with by_index(self.db):

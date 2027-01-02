@@ -5,7 +5,7 @@
 import {render, screen, fireEvent} from '@testing-library/react';
 import {http, HttpResponse} from 'msw';
 import type {ReactNode} from 'react';
-import {MemoryRouter, useLocation} from 'react-router';
+import {MemoryRouter, useLocation, type InitialEntry} from 'react-router';
 import {afterEach, beforeEach, vi} from 'vitest';
 
 import {SidePanelSlot} from '@/components/layout/SidePanel';
@@ -88,7 +88,7 @@ export function check(read: Partial<DuplicateCheckRead> | null = {}, over: Parti
 const Toggle = () => <>{usePanelToggle()}</>;
 const Address = () => <span data-testid="address">{useLocation().search}</span>;
 
-export function show(checked = check(), path = '/projects/p1') {
+export function show(checked = check(), path: InitialEntry = '/projects/p1') {
   const {wrapper: Query, queryClient} = createQueryWrapper();
   const tree = (now: DuplicateCheck): ReactNode => (
     <Query>

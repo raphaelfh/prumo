@@ -50,6 +50,7 @@ vi.mock('@/services/articlesService', async (importOriginal) => ({
 import {ArticleForm, type ArticleFormHandle} from '@/components/articles/ArticleForm';
 import {articleKeys} from '@/lib/query-keys';
 import {screeningKeys} from '@/lib/query-keys/screening';
+import {articleAdded} from '@/test/helpers/articleSaves';
 import {createQueryWrapper} from '@/test/helpers/queryClientWrapper';
 import {
     fetchArticleFiles,
@@ -65,9 +66,6 @@ beforeEach(() => {
     Element.prototype.scrollIntoView = vi.fn();
     vi.mocked(fetchArticleFiles).mockResolvedValue({ok: true, data: []} as never);
     vi.mocked(uploadArticleFile).mockResolvedValue({ok: true, data: undefined} as never);
-    // A retry after a partial failure saves the field values too, so it takes
-    // the update path rather than inserting a second row.
-    vi.mocked(updateArticle).mockResolvedValue({ok: true, data: undefined} as never);
 });
 
 /** Renders add mode, types a title, and stages one PDF through the picker. */
@@ -107,7 +105,7 @@ describe('ArticleForm — staged files', () => {
     it.each(['srv-9f3a', 'srv-4b71'])(
         'uploads staged files against the id the server returned (%s)',
         async (newId) => {
-            vi.mocked(insertArticle).mockResolvedValue({ok: true, data: {id: newId}} as never);
+            vi.mocked(insertArticle).mockImplementation(articleAdded(newId));
             const {user, onComplete, onDismiss} = await stageOnePdf();
 
             await user.click(screen.getByRole('button', {name: /createArticle/}));
@@ -125,12 +123,12 @@ describe('ArticleForm — staged files', () => {
             // Everything succeeded, so the sheet closes — that is the whole
             // point of the four-interaction flow.
             await waitFor(() => expect(onComplete).toHaveBeenCalled());
-            expect(onDismiss).toHaveBeenCalled();
+            expect(onDismiss).not.toHaveBeenCalled();
         },
     );
 
     it('keeps the sheet open on the created article when an upload fails', async () => {
-        vi.mocked(insertArticle).mockResolvedValue({ok: true, data: {id: 'srv-partial'}} as never);
+        vi.mocked(insertArticle).mockImplementation(articleAdded('srv-partial'));
         vi.mocked(uploadArticleFile).mockResolvedValue({
             ok: false,
             error: {message: 'storage unavailable'},
@@ -155,18 +153,14 @@ describe('ArticleForm — staged files', () => {
         expect(vi.mocked(uploadArticleFile).mock.calls[1][0]).toEqual(
             expect.objectContaining({articleId: 'srv-partial'}),
         );
-        // The browser may say where an article came from only when it adds it.
-        const origin = {ingestion_source: 'MANUAL', source_lineage: 'manual', sync_state: 'active'};
-        expect(insertArticle).toHaveBeenCalledWith(expect.objectContaining(origin));
-        expect(updateArticle).toHaveBeenCalledExactlyOnceWith('srv-partial', expect.objectContaining({title: 'A staged study'}));
-        const sent = Object.keys(vi.mocked(updateArticle).mock.calls[0][1]);
-        expect(sent.filter((key) => key in origin)).toEqual([]);
+        // Nothing in the form changed since.
+        expect(updateArticle).not.toHaveBeenCalled();
     });
 
     // `has_pdf` on a screening row is read from the uploaded files: refetching
     // the screening reads before the uploads land would cache a stale `false`.
     it('invalidates the screening reads only after the staged uploads settle', async () => {
-        vi.mocked(insertArticle).mockResolvedValue({ok: true, data: {id: 'srv-pdf'}} as never);
+        vi.mocked(insertArticle).mockImplementation(articleAdded('srv-pdf'));
         let finishUpload: (value: unknown) => void = () => {};
         vi.mocked(uploadArticleFile).mockReturnValue(
             new Promise((resolve) => {
@@ -188,7 +182,7 @@ describe('ArticleForm — staged files', () => {
     });
 
     it('invalidates the screening family and the article files after a staged upload', async () => {
-        vi.mocked(insertArticle).mockResolvedValue({ok: true, data: {id: 'srv-files'}} as never);
+        vi.mocked(insertArticle).mockImplementation(articleAdded('srv-files'));
         const query = createQueryWrapper();
         const invalidate = vi.spyOn(query.queryClient, 'invalidateQueries');
         const {user, onComplete} = await stageOnePdf(vi.fn(), vi.fn(), query);
@@ -201,7 +195,7 @@ describe('ArticleForm — staged files', () => {
     });
 
     it('two saves at once create one article', async () => {
-        vi.mocked(insertArticle).mockResolvedValue({ok: true, data: {id: 'srv-once'}} as never);
+        vi.mocked(insertArticle).mockImplementation(articleAdded('srv-once'));
         const {formRef, onComplete} = await stageOnePdf();
         let outcomes: unknown;
         await act(async () => {
@@ -252,8 +246,8 @@ describe('ArticleForm — staged files', () => {
         await user.click(screen.getByRole('button', {name: /attachToArticle/}));
 
         expect(await screen.findByText('main.pdf')).toBeInTheDocument();
-        expect(screen.getByText('MAIN')).toBeInTheDocument();
-        expect(screen.getByText('SUPPLEMENT')).toBeInTheDocument();
+        expect(screen.getByText('Main file')).toBeInTheDocument();
+        expect(screen.getByText('Supplemental material')).toBeInTheDocument();
     });
 
     it('assigns MAIN to only the first of two files picked separately', async () => {
@@ -277,7 +271,7 @@ describe('ArticleForm — staged files', () => {
             expect(await screen.findByText(name)).toBeInTheDocument();
         }
 
-        expect(screen.getByText('MAIN')).toBeInTheDocument();
-        expect(screen.getByText('SUPPLEMENT')).toBeInTheDocument();
+        expect(screen.getByText('Main file')).toBeInTheDocument();
+        expect(screen.getByText('Supplemental material')).toBeInTheDocument();
     });
 });

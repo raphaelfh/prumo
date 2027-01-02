@@ -15,6 +15,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {IconButton} from '@/components/patterns/IconButton';
 import {Input} from '@/components/ui/input';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip';
 import {t} from '@/lib/copy';
@@ -195,21 +196,13 @@ export function TemplateConfigToolbar({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-label={t('extraction', 'inspectorToggle')}
-            aria-pressed={inspectorPressed}
-            onClick={onToggleInspector}
-          >
-            <PanelRight className="size-3.5" aria-hidden />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>{t('extraction', 'inspectorToggle')}</TooltipContent>
-      </Tooltip>
+      <IconButton
+        label={t('extraction', 'inspectorToggle')}
+        shortcut={['mod', '.']}
+        aria-pressed={inspectorPressed}
+        onClick={onToggleInspector}
+        icon={<PanelRight strokeWidth={1.5} aria-hidden />}
+      />
     </div>
   );
 }

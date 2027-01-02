@@ -103,6 +103,7 @@ describe('createSection — typed create endpoint', () => {
           parent_entity_type_id: null,
           entry_label: null,
           is_required: true,
+          request_id: expect.any(String),
         },
       },
     );

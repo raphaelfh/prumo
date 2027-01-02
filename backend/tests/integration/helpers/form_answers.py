@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.extraction import ExtractionEntityType, ExtractionField, ExtractionRun
 from app.models.extraction_instance import ExtractionInstance
-from app.models.extraction_workflow import ExtractionReviewerDecision
+from app.models.extraction_workflow import ExtractionProposalRecord, ExtractionReviewerDecision
 from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import run_in_extract_at
@@ -86,12 +86,32 @@ async def answer_form(db: AsyncSession, run: ExtractionRun) -> None:
     await db.flush()
 
 
-async def extract_article(db: AsyncSession, project_id: UUID, article_id: UUID) -> None:
-    """Extraction work on the article: a form of its own, opened and with one answer."""
+async def open_form(db: AsyncSession, project_id: UUID, article_id: UUID) -> ExtractionRun:
+    """A form of its own, opened for the article."""
     templates = TemplateFactory(db, project_id, SEED.primary_profile)
     template_id = await templates.create(name=f"t-{uuid4().hex}")
     await templates.add_study_section(template_id, name="study")
-    run = await run_in_extract_at(
+    return await run_in_extract_at(
         db, project_id=project_id, article_id=article_id, template_id=template_id
     )
-    await answer_form(db, run)
+
+
+async def extract_article(db: AsyncSession, project_id: UUID, article_id: UUID) -> None:
+    """Extraction work on the article: a form of its own, opened and with one answer."""
+    await answer_form(db, await open_form(db, project_id, article_id))
+
+
+async def propose_in_form(db: AsyncSession, project_id: UUID, article_id: UUID) -> None:
+    """A form of the article in which the AI proposed one value and nobody answered."""
+    run = await open_form(db, project_id, article_id)
+    entry_id, field_id = await form_cell(db, run)
+    db.add(
+        ExtractionProposalRecord(
+            run_id=run.id,
+            instance_id=entry_id,
+            field_id=field_id,
+            source="ai",
+            proposed_value={"value": "x"},
+        )
+    )
+    await db.flush()

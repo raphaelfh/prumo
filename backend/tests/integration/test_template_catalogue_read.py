@@ -84,6 +84,13 @@ async def test_global_catalogue_lists_only_the_requested_kind_with_section_count
     assert str(extraction_id) not in by_id
     assert {row["kind"] for row in rows} == {"quality_assessment"}
     assert "schema" not in by_id[str(qa_id)]
+    assert by_id[str(qa_id)]["made_for"] == []
+    # The seeded tools say which type of review they are made for.
+    assert {row["instrument"]: row["made_for"] for row in rows if row["made_for"]} == {
+        "probast": ["predictive_model"],
+        "probast_ai": ["predictive_model"],
+        "quadas2": ["diagnostic"],
+    }
 
 
 @pytest.mark.asyncio

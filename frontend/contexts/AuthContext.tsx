@@ -5,7 +5,11 @@ import {Session, User} from "@supabase/supabase-js";
 import {supabase} from "@/integrations/supabase/client";
 import {IS_LOCAL_SUPABASE, SUPABASE_ENV, SUPABASE_EXPECTED_ISSUER, SUPABASE_STORAGE_KEY,} from "@/config/supabase-env";
 import {useNavigate} from "react-router";
-import {forgetExit} from "@/hooks/useLeaveGuard";
+import {signOnlyFor} from "@/integrations/signedFetch";
+import {forgetExit, holdsUnsavedWork} from "@/hooks/useLeaveGuard";
+import {parseJwt} from "@/lib/auth/jwt";
+import {forgetSignOut, isSignOutChosen, markSignOut, onSignOutChosen} from "@/lib/auth/signOutMark";
+import {startOver} from "@/lib/auth/startOver";
 import {RESET_PASSWORD_PATH} from "@/lib/routes";
 import {clearAnswerQueues} from "@/lib/screening/answerQueues";
 import {usePubmedImportRuns} from "@/stores/pubmedImportRuns";
@@ -17,22 +21,6 @@ import {useBackgroundJobs} from "@/stores/useBackgroundJobs";
 const ALLOWED_ALGS = IS_LOCAL_SUPABASE
   ? new Set(["HS256", "RS256", "ES256"])
   : new Set(["RS256", "ES256"]);
-
-const decodeBase64Url = (value: string): string => {
-  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
-  const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
-  return atob(padded);
-};
-
-const parseJwt = (token: string) => {
-  const [headerPart, payloadPart] = token.split(".");
-  if (!headerPart || !payloadPart) {
-    throw new Error("Invalid JWT structure");
-  }
-  const header = JSON.parse(decodeBase64Url(headerPart));
-  const payload = JSON.parse(decodeBase64Url(payloadPart));
-  return { header, payload };
-};
 
 type EnvCheckResult = {
   valid: boolean;
@@ -59,6 +47,9 @@ const validateSessionForEnv = (session: Session | null): EnvCheckResult => {
   }
 };
 
+/** This tab was opened by a link from an email, and auth-js has yet to say what for. */
+let openedByLink = new URLSearchParams(window.location.search).has("code");
+
 const hasStoredSession = () =>
   Boolean(SUPABASE_STORAGE_KEY) && localStorage.getItem(SUPABASE_STORAGE_KEY) !== null;
 
@@ -72,8 +63,17 @@ interface AuthContextType {
   user: User | null;
   session: Session | null;
   loading: boolean;
-  /** There was a session and it ended without the person asking for it. */
+  /** There was a session and it ended without the person asking for it here. */
   sessionEnded: boolean;
+  /** A sign-out in another tab took unsaved work of this one along. */
+  workLost: boolean;
+  /**
+   * The session ended by itself while the page held unsaved work. `user` is still the person it belongs to,
+   * so that the page stays mounted behind `SignInAgain`; nothing can be read or sent without a session.
+   */
+  locked: boolean;
+  /** Gives the unsaved work up, so that somebody else can sign in. */
+  endLocked: () => void;
   signOut: () => Promise<void>;
 }
 
@@ -84,6 +84,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [sessionEnded, setSessionEnded] = useState(false);
+  const [workLost, setWorkLost] = useState(false);
+  const [locked, setLocked] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   // The account the query cache currently holds data for; null while signed
@@ -91,23 +93,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const cachedIdentity = useRef<string | null>(null);
   // A session that is there, or was there when the app opened: one that can end.
   const canEnd = useRef(false);
+  const release = useRef<() => void>(() => undefined);
+  const [isStartingOver, setIsStartingOver] = useState(false);
+  // Once the page of the person before is gone from the screen, so that none of it asks to stay.
+  useEffect(() => {
+    if (isStartingOver) startOver();
+  }, [isStartingOver]);
 
   useEffect(() => {
     canEnd.current = hasStoredSession();
+    let isLocked = false;
+    /** Whose page this is: the first person, until the app is loaded again. */
+    let owner: string | null = null;
     /**
      * Announce the account the client state now belongs to, and drop what
      * belonged to the previous one.
      *
-     * One tab keeps its client state for as long as it is open — the
-     * QueryClient is built at module scope (App.tsx), the job store is a
-     * module-scope zustand store — and sign-out is a client-side navigate()
-     * that tears nothing down. TanStack serves a cache hit synchronously
-     * during render and every query here carries a staleTime, so the next
-     * account paints the previous account's rows with no refetch to correct
-     * them; the bell reads the same persisted jobs whatever remounts around
-     * it. Scoping a key or a component by user id fixes one of those; this is
-     * the one boundary that fixes the cause, and a second one elsewhere would
-     * drift from it.
+     * Sign-out is a client-side navigate() that tears nothing down, so what
+     * the person left in memory goes here, and not when somebody else signs
+     * in: nobody may find it at this browser in between. For somebody else
+     * the app is loaded again on top of it (`adoptSession`), which ends the
+     * timers, queues and requests on their way too.
      *
      * It runs inside the auth notification rather than in an effect watching
      * `user`, because the reset has to land before React renders anything
@@ -123,9 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
      *     report the same session from two paths, and auth-js re-emits for
      *     the same user on every refresh, on visibilitychange and on every
      *     broadcast from another tab — clearing on those would drop rows the
-     *     signed-in user is still reading. A tab that boots straight into a
-     *     session does clear once, before setUser, on a cache no observer has
-     *     reached yet.
+     *     signed-in user is still reading.
      *
      *   - The background jobs are PERSISTED, precisely so they survive a
      *     reload, and a reload re-announces the same account from a clean
@@ -136,12 +140,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const adoptIdentity = (userId: string | null) => {
       const previous = cachedIdentity.current;
       cachedIdentity.current = userId;
-      if (userId) {
+      if (userId === null) {
+        if (canEnd.current) {
+          canEnd.current = false;
+          setSessionEnded(true);
+          setWorkLost(previous !== null && isSignOutChosen() && holdsUnsavedWork());
+        }
+      } else if (previous !== userId) {
+        // Somebody signed in. The same person told again says nothing of a sign-out that is on its way.
         canEnd.current = true;
+        forgetSignOut();
         setSessionEnded(false);
-      } else if (canEnd.current) {
-        canEnd.current = false;
-        setSessionEnded(true);
+        setWorkLost(false);
       }
       if (previous !== userId) {
         // First, so that no store failing to write its own record can leave the data behind.
@@ -162,6 +172,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       adoptDraftOwner(userId);
     };
 
+    /** Every session, or its end, comes through here. */
+    const adoptSession = (next: Session | null) => {
+      const endedByItself = next === null && cachedIdentity.current !== null && canEnd.current && !isSignOutChosen();
+      if (endedByItself && holdsUnsavedWork()) {
+        // Nothing of the person's is dropped, and `user` stays: see `locked`.
+        isLocked = true;
+        forgetExit();
+        setLocked(true);
+        setSession(null);
+        return;
+      }
+      if (next !== null) {
+        if (owner === null) owner = next.user.id;
+        signOnlyFor(owner);
+        if (owner !== next.user.id) {
+          // Another person, here or in another tab. This page was never theirs: they get a new one.
+          isLocked = false;
+          adoptIdentity(next.user.id);
+          setLocked(false);
+          setSession(null);
+          setUser(null);
+          setLoading(true);
+          setIsStartingOver(true);
+          return;
+        }
+      }
+      const isBack = isLocked && next !== null && next.user.id === cachedIdentity.current;
+      isLocked = false;
+      adoptIdentity(next?.user?.id ?? null);
+      setLocked(false);
+      setSession(next);
+      setUser(next?.user ?? null);
+      setLoading(false);
+      // What was read meanwhile was refused.
+      if (isBack) void queryClient.refetchQueries({type: "active", predicate: ({state}) => state.status === "error"});
+    };
+    const giveUp = () => {
+      if (!isLocked) return;
+      isLocked = false;
+      adoptIdentity(null);
+      setLocked(false);
+      setUser(null);
+    };
+    release.current = giveUp;
+    const stopHearing = onSignOutChosen(giveUp);
+
     // Set up auth state listener
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (event, session) => {
@@ -181,17 +237,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           });
           clearStoredSession();
           void supabase.auth.signOut();
-          adoptIdentity(null);
-          setSession(null);
-          setUser(null);
-          setLoading(false);
+          adoptSession(null);
           return;
         }
 
-        adoptIdentity(session?.user?.id ?? null);
-        setSession(session);
-        setUser(session?.user ?? null);
-        setLoading(false);
+        adoptSession(session);
 
         // A recovery link must reach the password form even when GoTrue sent
         // the user elsewhere. GoTrue honours `redirect_to` only when it
@@ -199,10 +249,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Site URL otherwise, but the PKCE exchange still succeeds: auth-js
         // reads the recovery type from the verifier it stored locally, not
         // from the URL. Without this the user is signed in on whatever page
-        // they landed on and never asked for a new password.
-        if (event === "PASSWORD_RECOVERY") {
+        // they landed on and never asked for a new password. Every other tab
+        // hears the same event, and stays where its person is working.
+        if (event === "PASSWORD_RECOVERY" && openedByLink) {
           navigate(RESET_PASSWORD_PATH, {replace: true});
         }
+        if (event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") openedByLink = false;
       }
     );
 
@@ -223,35 +275,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         clearStoredSession();
         supabase.auth.signOut();
       }
-      adoptIdentity(envCheck.valid ? session?.user?.id ?? null : null);
-      setSession(envCheck.valid ? session : null);
-      setUser(envCheck.valid ? session?.user ?? null : null);
-      setLoading(false);
+      adoptSession(envCheck.valid ? session : null);
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      subscription.unsubscribe();
+      stopHearing();
+    };
   }, []);
 
   const signOut = async () => {
     // The person asked for it: what follows is no session that ended by itself.
     canEnd.current = false;
+    markSignOut();
     // auth-js reports a failure as `{error}`, it does not throw: say it, so a
     // failed sign-out neither navigates away nor reads as a success.
     const {error} = await supabase.auth.signOut();
-    if (error) {
-      // auth-js removes the local session before the server call: when it is gone the person is
-      // signed out here, and only the server's own record is left behind.
-      const {data} = await supabase.auth.getSession();
-      if (data.session) {
-        canEnd.current = true;
-        throw error;
-      }
+    // What is stored tells whether the person is still signed in here. getSession() does not: without
+    // a connection it answers that there is none while an expired one stays, to be renewed later.
+    if (error && hasStoredSession()) {
+      canEnd.current = true;
+      forgetSignOut();
+      throw error;
     }
     navigate("/auth");
   };
 
   return (
-    <AuthContext.Provider value={{ user, session, loading, sessionEnded, signOut }}>
+    <AuthContext.Provider value={{ user, session, loading, sessionEnded, workLost, locked, endLocked: () => release.current(), signOut }}>
       {children}
     </AuthContext.Provider>
   );

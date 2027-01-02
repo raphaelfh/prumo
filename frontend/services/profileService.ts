@@ -6,6 +6,7 @@
  * throw across the boundary; they return ErrorResult<T>. Supabase calls
  * relocated verbatim from ProfileSection (no new reads).
  */
+import {t} from '@/lib/copy';
 import {supabase} from '@/integrations/supabase/client';
 import {logger} from '@/lib/logger';
 import {normalizeError, toResult, type ErrorResult} from '@/lib/error-utils';
@@ -45,9 +46,7 @@ export function saveProfile(
 ): Promise<ErrorResult<void>> {
   return toResult(async () => {
     const {data: {user}} = await supabase.auth.getUser();
-    // NOTE: thrown messages surface in the caller's toast via result.error.message —
-    // keep them terse; user-facing copy belongs to the component's copy keys.
-    if (!user) throw new Error('User not authenticated');
+    if (!user) throw new Error(t('common', 'errors_authRequired'));
 
     const {error} = await supabase
       .from('profiles')

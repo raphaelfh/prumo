@@ -70,6 +70,28 @@ describe('ReportPicker', () => {
     expect(screen.queryByRole('list', {name: 'Matching reports'})).toBeNull();
   });
 
+  it('tells reports with the same title apart by first author and year', async () => {
+    const twin = (id: string, authors: string[] | null, publication_year: number | null) => ({
+      id, title: 'Nurse-led clinics', doi: null, pmid: null, authors, publication_year,
+    });
+    const twins = [
+      twin('b1', ['Barros, Ana', 'Costa, Rui'], 2018),
+      twin('b2', ['Dias, Eva'], null),
+      twin('b3', null, 2021),
+      twin('b4', null, null),
+    ];
+    vi.mocked(useLibraryArticlesQuery).mockReturnValue(read({data: twins}) as never);
+    setup();
+    await search('nurse');
+    const list = await screen.findByRole('list', {name: 'Matching reports'});
+    expect(within(list).getAllByRole('button').map((one) => one.textContent?.trim())).toEqual([
+      'Nurse-led clinics Barros 2018',
+      'Nurse-led clinics Dias',
+      'Nurse-led clinics 2021',
+      'Nurse-led clinics',
+    ]);
+  });
+
   it('leaves out the reports the caller excludes', async () => {
     setup({excludeIds: new Set(['a2'])});
     await search('acme');

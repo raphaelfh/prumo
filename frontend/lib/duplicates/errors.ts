@@ -15,6 +15,7 @@ const CODE_TO_KEY: Record<string, DuplicatesCopyKey> = {
   DUPLICATE_CONFIRM_NEEDED: 'errConfirmNeeded',
   DUPLICATE_UNDO_CLOSED: 'errUndoClosed',
   DUPLICATE_NOT_REMOVED: 'errNotRemoved',
+  ARTICLE_REMOVED_DUPLICATE: 'errAlreadyRemoved',
   VALIDATION_ERROR: 'errGeneric',
 };
 

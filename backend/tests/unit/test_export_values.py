@@ -90,11 +90,20 @@ def test_unknown_select_code_falls_back_to_the_code():
     assert (v.status, v.value_label, display_value(v, f, target="matrix")) == ("answered", "X", "X")
 
 
+def test_an_other_text_with_a_semicolon_stays_one():
+    f = _field(ExtractionFieldType.MULTISELECT, options=(("a", "A"),), allow_other=True)
+    text = 'Fadiga, 6 min; "walk"'
+    v = to_export_value({"value": {"selected": ["a"], "other_texts": [text]}}, f, _labels(f))
+    assert v.other_text == text
+    for target in ("matrix", "publication"):
+        assert display_value(v, f, target=target) == f"A; Other: {text}"
+
+
 def test_multiselect_and_other():  # D9 for the single `other`
     f = _field(ExtractionFieldType.MULTISELECT, options=(("a", "A"), ("b", "B")), allow_other=True)
     raw = {"value": {"selected": ["a"], "other_texts": ["t1", "t2"]}}
     v = to_export_value(raw, f, _labels(f))
-    assert (v.value_text, v.value_label, v.other_text) == ("a", "A", "t1; t2")
+    assert (v.value_text, v.value_label, v.other_text) == ("a", "A", "t1\nt2")
     assert display_value(v, f, target="matrix") == "A; Other: t1; Other: t2"
     s = _field(ExtractionFieldType.SELECT, options=(("x", "X"),), allow_other=True)
     raw = {"value": {"selected": "other", "other_text": "Cohort"}}
@@ -273,7 +282,7 @@ def test_publication_select_multiselect_other_date_rejected():
         )
         == "Alpha; Beta"
     )
-    assert display_value(_ev(other_text="custom"), sel, target="publication") == "Other: custom"
+    assert display_value(_ev(other_texts=("custom",)), sel, target="publication") == "Other: custom"
     date = _f(ExtractionFieldType.DATE)
     assert display_value(_ev(value_text="2024-01-31"), date, target="publication") == "2024-01-31"
     assert display_value(_ev("rejected"), sel, target="publication") is None

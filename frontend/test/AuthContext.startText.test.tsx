@@ -6,6 +6,7 @@ import {describe, expect, it, vi} from 'vitest';
 
 const hoisted = vi.hoisted(() => ({listener: null as null | ((event: string, session: unknown) => void)}));
 
+vi.mock('@/lib/auth/startOver', () => ({startOver: vi.fn()}));
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
     auth: {
@@ -38,10 +39,12 @@ describe('the start-box text store and the account', () => {
     keepStartText(NEW_PROJECT, 'My next idea');
     keepStartText('p1', 'My idea');
     setArrival('p1', 'draft');
+    patchStrategyDraft('p1', {status: 'failed'});
     await act(async () => hoisted.listener?.('SIGNED_IN', {user: {id: 'u2'}}));
     expect(startTextOf(NEW_PROJECT)).toBe('');
     expect(startTextOf('p1')).toBe('');
     expect(takeArrival('p1', 'draft')).toBe(false);
+    expect(useStrategyDrafts.getState()).toEqual({});
   });
 
   it('is empty after sign-out', async () => {
@@ -63,13 +66,13 @@ describe('the start-box text store and the account', () => {
     await act(async () => hoisted.listener?.('SIGNED_IN', session));
     expect(startTextOf('p1')).toBe('My idea');
     expect(useStrategyDrafts.getState()).toHaveProperty('p1');
-    // Another account does not find it.
-    await act(async () => hoisted.listener?.('SIGNED_IN', {user: {id: 'u2'}}));
-    expect(startTextOf('p1')).toBe('');
-    expect(useStrategyDrafts.getState()).toEqual({});
-    keepStartText('p1', 'Their idea');
-    patchStrategyDraft('p1', {status: 'failed'});
+    // A session that ends by itself keeps it for the same person; a sign-out they chose, here or in another tab, does not.
     await act(async () => hoisted.listener?.('SIGNED_OUT', null));
+    expect(startTextOf('p1')).toBe('My idea');
+    await act(async () => {
+      localStorage.setItem('prumo:signed-out', '1');
+      hoisted.listener?.('SIGNED_OUT', null);
+    });
     expect(startTextOf('p1')).toBe('');
     expect(useStrategyDrafts.getState()).toEqual({});
   });

@@ -267,7 +267,7 @@ describe('OpenedRecord: a record that takes no answer', () => {
 
   it('my last answer can be taken back there', async () => {
     const {state} = backend({1: {status: 'awaiting_others', my_decision: mine('d1', 'exclude')}});
-    state.undoable = {assignment_id: 'a1', decision_id: 'd1'};
+    state.undoable = {assignment_id: 'a1', decision_id: 'd1', leaves_included: false};
     mount(TWO, 'title_abstract&article=art1');
     await reading('Barros');
     await userEvent.click(await screen.findByRole('button', {name: 'Undo'}));
@@ -280,7 +280,7 @@ describe('OpenedRecord: a record that takes no answer', () => {
       1: {status: 'awaiting_others', my_decision: mine('d1', 'exclude')},
       2: {status: 'awaiting_others', my_decision: {...mine('d2', 'include'), created_at: '2026-01-02T00:00:00Z'}},
     });
-    state.undoable = {assignment_id: 'a2', decision_id: 'd2'};
+    state.undoable = {assignment_id: 'a2', decision_id: 'd2', leaves_included: false};
     mount(TWO, 'title_abstract&article=art1');
     await reading('Barros');
     expect(screen.queryByRole('button', {name: 'Undo'})).toBeNull();
@@ -409,6 +409,38 @@ describe('OpenedRecord: settling', () => {
     expect(screen.getByRole('heading', {name: '2 to resolve'})).toBeInTheDocument();
   });
 
+  it.each([
+    ['the next record', 'title_abstract&read=1', {}],
+    ['the list', 'title_abstract&show=all', {status: 'awaiting_others' as const, my_decision: mine('d9', 'include')}],
+  ])('settled from Look again: %s says what was settled, not the older answer', async (_, from, second) => {
+    backend({1: DIFFER, 2: second});
+    mount(TWO, `${from}&article=art1`);
+    await reading('Barros');
+    key('e');
+    await waitFor(() => expect(address()).toBe(from));
+    expect(await screen.findByText('Settled as Exclude.')).toBeInTheDocument();
+    expect(screen.getByText('Barros 2020.')).toBeInTheDocument();
+    expect(screen.queryByText(/^You: /)).toBeNull();
+    // A new ruling corrects it.
+    expect(screen.queryByRole('button', {name: 'Undo'})).toBeNull();
+    expect(button('Look again')).toBeInTheDocument();
+  });
+
+  it('an answer given after it is the last one again', async () => {
+    backend({1: DIFFER, 2: {}, 3: {}});
+    mount(TWO, 'title_abstract&read=1&article=art1');
+    await reading('Barros');
+    key('e');
+    await reading('Costa');
+    expect(await screen.findByText('Settled as Exclude.')).toBeInTheDocument();
+    quiet();
+    key('i');
+    await reading('Dias');
+    expect(await screen.findByText('You: Include.')).toBeInTheDocument();
+    expect(screen.queryByText('Settled as Exclude.')).toBeNull();
+    await waitFor(() => expect(button('Undo')).toBeEnabled());
+  });
+
   it('a colleague settled it again: the line is gone', async () => {
     const {patch} = backend({1: DIFFER, 2: DIFFER});
     mount(TWO, 'second_look&article=art1');
@@ -451,7 +483,7 @@ describe('OpenedRecord: settling', () => {
 
   it('U takes nothing back while settling: the line does not say what it would take', async () => {
     const {state} = backend({1: DIFFER, 2: DIFFER, 3: {status: 'awaiting_others', my_decision: mine('d9', 'include')}});
-    state.undoable = {assignment_id: 'a3', decision_id: 'd9'};
+    state.undoable = {assignment_id: 'a3', decision_id: 'd9', leaves_included: false};
     mount(TWO, 'second_look&article=art1');
     await reading('Barros');
     key('i');

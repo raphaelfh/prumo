@@ -16,6 +16,7 @@
  */
 
 import {apiClient} from '@/integrations/api/client';
+import {createOnce} from '@/integrations/api/repeat';
 import {supabase} from '@/integrations/supabase/client';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
 import {rethrowTemplateRefusal} from '@/services/templateRefusals';
@@ -93,10 +94,12 @@ export function insertField(
   newField: ExtractionFieldInsert,
 ): Promise<ErrorResult<ExtractionField>> {
   return toResult(async () => {
-    const row = await apiClient<TemplateFieldRead>(
+    // The name is made from the label and the list, which may show the first try by now.
+    const {name: _name, sort_order: _position, ...same} = newField;
+    const row = await createOnce<TemplateFieldRead>({templateId, field: same}, (requestId) => [
       `/api/v1/projects/${projectId}/templates/${templateId}/fields`,
-      {method: 'POST', body: newField},
-    ).catch(rethrowTemplateRefusal);
+      {...newField, request_id: requestId},
+    ]).catch(rethrowTemplateRefusal);
     return toExtractionField(row);
   }, 'insertField');
 }

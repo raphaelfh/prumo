@@ -6,7 +6,7 @@ envelope + BOLA through the real ASGI stack. Behavior lives in
 
 from __future__ import annotations
 
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient
@@ -76,3 +76,19 @@ async def test_create_validates_the_name(db_client: AsyncClient, auth_as_manager
         json={"name": "  "},
     )
     assert r.status_code == 422, r.text
+
+
+@pytest.mark.asyncio
+async def test_a_create_sent_again_is_the_same_template(
+    db_session: AsyncSession, db_client: AsyncClient, auth_as_manager: UUID
+) -> None:
+    """The client repeats a create whose answer was lost, with the same ``request_id``."""
+    del auth_as_manager  # consumed for its dependency-override side effect
+    await clean_project_clones(db_session, SEED.secondary_project)
+    body = {"name": "My form", "request_id": str(uuid4())}
+    url = TEMPLATES.format(pid=SEED.secondary_project)
+
+    first, second = [await db_client.post(url, json=body) for _ in range(2)]
+
+    assert (first.status_code, second.status_code) == (201, 201), second.text
+    assert second.json()["data"] == first.json()["data"]

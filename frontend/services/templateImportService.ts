@@ -14,6 +14,7 @@
  */
 
 import {ApiError, apiClient} from '@/integrations/api/client';
+import {createOnce} from '@/integrations/api/repeat';
 import {t} from '@/lib/copy';
 import {generateSnakeCaseName} from '@/lib/extraction/slug';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
@@ -55,7 +56,7 @@ export function importGlobalTemplate(
 /** What the create dialog collects — the generated request shape itself, so it
  * cannot drift from the endpoint. The server sets everything else: it owns the
  * sibling deactivation and the v1 publish that make the row legal. */
-export type CustomTemplateDraft = components['schemas']['CreateProjectTemplateRequest'];
+export type CustomTemplateDraft = Omit<components['schemas']['CreateProjectTemplateRequest'], 'request_id'>;
 
 /**
  * Create a project template that starts with no sections.
@@ -71,10 +72,10 @@ export function createCustomTemplate(
   draft: CustomTemplateDraft,
 ): Promise<ErrorResult<ImportedTemplate>> {
   return toResult(async () => {
-    const result = await apiClient<CloneTemplateResponse>(
+    const result = await createOnce<CloneTemplateResponse>({projectId, form: draft}, (requestId) => [
       `/api/v1/projects/${projectId}/templates`,
-      {method: 'POST', body: draft},
-    );
+      {...draft, request_id: requestId},
+    ]);
     return fromCloneResponse(result);
   }, 'templateImportService.createCustomTemplate');
 }

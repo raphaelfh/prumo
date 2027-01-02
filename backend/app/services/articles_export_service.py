@@ -1,16 +1,18 @@
 """
 Articles Export Service.
 
-Builds article exports as CSV, RIS and RDF; assembles a ZIP with an option to include files;
-uploads it to storage and returns a signed URL.
+Exports articles as CSV, RIS and RDF (``exports.article_references``), with their files in a ZIP if
+asked; uploads it to storage and returns a signed URL.
 """
 
-import csv
 import io
 import re
 import zipfile
-from datetime import UTC, datetime
+from collections.abc import Callable, Sequence
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from functools import partial
+from pathlib import PurePath
 from typing import Any
 from uuid import UUID
 
@@ -18,11 +20,26 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import LoggerMixin
 from app.infrastructure.storage.base import StorageAdapter
-from app.models.article import Article
+from app.models.article import Article, ArticleFile, FileRole
 from app.repositories.article_repository import ArticleRepository
 from app.repositories.project_repository import ProjectMemberRepository, ProjectRepository
-from app.services.exports.csv_cell import csv_cell
-from app.services.exports.file_name import export_file_name
+from app.repositories.screening_repository import ScreeningRepository
+from app.schemas.screening import ScreeningRecordRow
+from app.services.exports.article_references import (
+    ExportedArticle,
+    build_csv,
+    build_rdf,
+    build_ris,
+)
+from app.services.exports.file_name import export_file_name, file_name_part
+from app.services.screening_review_service import ScreeningReviewService
+
+_BUCKET = "articles"
+_MEDIA_TYPES = {
+    "csv": "text/csv",
+    "ris": "application/x-research-info-systems",
+    "rdf": "application/rdf+xml",
+}
 
 
 def _sanitize_folder_name(title: str | None, article_id: UUID) -> str:
@@ -34,107 +51,45 @@ def _sanitize_folder_name(title: str | None, article_id: UUID) -> str:
     return f"{article_id}_{safe}"
 
 
-def _authors_ris(authors: list[str] | None) -> list[str]:
-    """Format authors for RIS (AU - one per line)."""
-    if not authors:
-        return []
-    out = []
-    for a in authors:
-        a = (a or "").strip()
-        if a:
-            out.append(a)
-    return out
+def _stored_name(file: ArticleFile) -> str:
+    name = file.original_filename or file.storage_key.split("/")[-1] or f"{file.id}.bin"
+    return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name)
 
 
-def _build_csv(articles: list[Article]) -> bytes:
-    """Generate a CSV with columns: title, authors, publication_year, journal_title, doi, pmid, keywords, abstract."""
-    buf = io.StringIO()
-    writer = csv.writer(buf, quoting=csv.QUOTE_MINIMAL)
-    writer.writerow(
-        [
-            "title",
-            "authors",
-            "publication_year",
-            "journal_title",
-            "doi",
-            "pmid",
-            "keywords",
-            "abstract",
-        ]
-    )
-    for a in articles:
-        writer.writerow(
-            [
-                csv_cell(a.title),
-                csv_cell("; ".join(a.authors or [])),
-                a.publication_year or "",
-                csv_cell(a.journal_title),
-                csv_cell(a.doi),
-                csv_cell(a.pmid),
-                csv_cell("; ".join(a.keywords or [])),
-                csv_cell((a.abstract or "").replace("\n", " ")),
-            ]
-        )
-    # The byte order mark: without it Excel reads the accents as other letters.
-    return buf.getvalue().encode("utf-8-sig")
+def _name_after(article: Article, file: ArticleFile) -> str:
+    """The main file of an article, named by its first author, year and title."""
+    first_author = (article.authors or [""])[0].split(",")[0]
+    parts = [first_author, str(article.publication_year or ""), article.title or ""]
+    stem = file_name_part(" ".join(p for p in parts if p)) or str(article.id)
+    return stem + (PurePath(_stored_name(file)).suffix or ".pdf")
 
 
-def _build_ris(articles: list[Article]) -> bytes:
-    """Generate RIS: TY, TI, AU, PY, JO, AB, DO, AN, ER per record."""
-    lines: list[str] = []
-    for a in articles:
-        lines.append("TY  - JOUR")
-        lines.append(f"TI  - {(a.title or '').replace(chr(10), ' ').replace(chr(13), '')}")
-        for au in _authors_ris(a.authors):
-            lines.append(f"AU  - {au}")
-        if a.publication_year:
-            lines.append(f"PY  - {a.publication_year}")
-        if a.journal_title:
-            lines.append(f"JO  - {(a.journal_title or '').replace(chr(10), ' ')}")
-        if a.abstract:
-            lines.append(f"AB  - {(a.abstract or '').replace(chr(10), ' ').replace(chr(13), '')}")
-        if a.doi:
-            lines.append(f"DO  - {a.doi}")
-        if a.pmid:
-            lines.append(f"AN  - {a.pmid}")
-        lines.append("ER  - ")
-    return "\r\n".join(lines).encode("utf-8")
+def _untaken(name: str, taken: set[str]) -> str:
+    """``name``, numbered when another file of the folder has it; no system tells case apart
+    for sure."""
+    path, n = PurePath(name), 1
+    while name.casefold() in taken:
+        n += 1
+        name = f"{path.stem}_{n}{path.suffix}"
+    taken.add(name.casefold())
+    return name
 
 
-def _build_rdf(articles: list[Article]) -> bytes:
-    """Generate minimal RDF compatible with Zotero (Bibliontology-style)."""
-    # Namespaces and minimal RDF document for Zotero import
-    parts = [
-        '<?xml version="1.0" encoding="UTF-8"?>',
-        '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"',
-        '  xmlns:dc="http://purl.org/dc/elements/1.1/"',
-        '  xmlns:bibo="http://purl.org/ontology/bibo/">',
-    ]
-    for a in articles:
-        aid = a.id.hex
-        parts.append(f'  <rdf:Description rdf:about="#{aid}">')
-        parts.append('    <rdf:type rdf:resource="http://purl.org/ontology/bibo/AcademicArticle"/>')
-        parts.append(f"    <dc:title>{_xml_esc(a.title or '')}</dc:title>")
-        for au in a.authors or []:
-            if (au or "").strip():
-                parts.append(f"    <dc:creator>{_xml_esc(au.strip())}</dc:creator>")
-        if a.journal_title:
-            parts.append(f'    <bibo:Journal rdf:resource="#journal_{aid}"/>')
-        if a.publication_year:
-            parts.append(f"    <bibo:issued>{a.publication_year}</bibo:issued>")
-        if a.abstract:
-            parts.append(
-                f"    <bibo:abstract>{_xml_esc((a.abstract or '')[:2000])}</bibo:abstract>"
-            )
-        if a.doi:
-            parts.append(f"    <bibo:doi>{_xml_esc(a.doi)}</bibo:doi>")
-        parts.append("  </rdf:Description>")
-    parts.append("</rdf:RDF>")
-    return "\n".join(parts).encode("utf-8")
+def _is_main(file: ArticleFile) -> bool:
+    return (file.file_role or "").upper() == FileRole.MAIN.value
 
 
-def _xml_esc(s: str) -> str:
-    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+def _screening_status(row: ScreeningRecordRow) -> str:
+    """The status as the Articles list tells it (``articleStage.ts``), which puts the step
+    before an open one: here it has its own column. What the AI decided alone is not told as a
+    person's answer."""
+    if row.outcome_kind == "ai" and row.outcome:
+        return "excluded_by_ai" if row.outcome == "exclude" else "kept_by_ai"
+    if row.held_as_duplicate and row.status == "to_screen":
+        return "possible_duplicate"
+    if row.selected_elsewhere and row.status in ("to_screen", "in_review"):
+        return "selected_elsewhere"
+    return row.status
 
 
 class ArticlesExportService(LoggerMixin):
@@ -175,6 +130,57 @@ class ArticlesExportService(LoggerMixin):
             include_files=include_files,
         )
 
+    async def _rows(
+        self, project_id: UUID, articles: Sequence[Article], *, with_status: bool
+    ) -> list[ExportedArticle]:
+        """The articles with what screening says of them to the person who exports."""
+        removed = await ScreeningRepository(self.db).removed_among(
+            project_id=project_id, article_ids=[a.id for a in articles]
+        )
+        stands: dict[UUID, ScreeningRecordRow] = {}
+        if with_status:
+            read = await ScreeningReviewService(self.db).records(
+                project_id, UUID(self.user_id), phase=None
+            )
+            # Until somebody chose who decides, every record waits and the list says nothing.
+            if read.reviewer_count is not None:
+                stands = {row.article_id: row for row in read.rows}
+        return [
+            ExportedArticle(
+                article=a,
+                screening_status=_screening_status(row) if row else None,
+                screening_phase=row.phase if row else None,
+                removed_duplicate=a.id in removed,
+            )
+            for a, row in ((a, stands.get(a.id)) for a in articles)
+        ]
+
+    async def _add_files(
+        self,
+        zf: zipfile.ZipFile,
+        article: Article,
+        files: Sequence[tuple[ArticleFile, str]],
+        skipped: list[dict[str, Any]],
+    ) -> str | None:
+        """Put each file in the zip under its name. Returns that of the main one, None without it."""
+        main: str | None = None
+        for file, name in files:
+            try:
+                data = await self.storage.download(_BUCKET, file.storage_key)
+            except Exception as e:
+                skipped.append(
+                    {
+                        "article_id": str(article.id),
+                        "storage_key": file.storage_key,
+                        "reason": str(e),
+                    }
+                )
+                continue
+            zf.writestr(name, data)
+            if main is None and _is_main(file):
+                main = PurePath(name).name
+        return main
+
     async def run_export(
         self,
         project_id: UUID,
@@ -187,10 +193,9 @@ class ArticlesExportService(LoggerMixin):
         Run a synchronous export: generates the content (CSV/RIS/RDF and optionally a ZIP with files).
         Return (content_bytes, content_type, suggested_filename, skipped_files).
         """
+        with_files = file_scope != "none"
         articles = await self.get_articles_for_export(
-            project_id,
-            article_ids,
-            include_files=(file_scope != "none"),
+            project_id, article_ids, include_files=with_files
         )
         if not articles:
             return b"", "application/octet-stream", "export.bin", []
@@ -202,105 +207,56 @@ class ArticlesExportService(LoggerMixin):
             "articles",
             generated_at=datetime.now(UTC),
         )
+        builders: dict[str, Callable[[Sequence[ExportedArticle]], bytes]] = {
+            "csv": partial(build_csv, with_files=with_files),
+            "ris": build_ris,
+            "rdf": build_rdf,
+        }
+        wanted = {f.lower() for f in formats}
+        asked = [f for f in builders if f in wanted]
+        rows = await self._rows(project_id, articles, with_status="csv" in asked)
+        if not with_files and len(asked) == 1:
+            [only] = asked
+            return builders[only](rows), _MEDIA_TYPES[only], named(extension=only), []
+
         skipped: list[dict[str, Any]] = []
-        bucket = "articles"
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
 
-        if file_scope == "none":
-            # Metadata only: one or more files; with a single format, return it directly
-            if len(formats) == 1:
-                fmt = formats[0].lower()
-                if fmt == "csv":
-                    content = _build_csv(articles)
-                    return content, "text/csv", named(extension="csv"), []
-                if fmt == "ris":
-                    content = _build_ris(articles)
-                    return (
-                        content,
-                        "application/x-research-info-systems",
-                        named(extension="ris"),
-                        [],
-                    )
-                if fmt == "rdf":
-                    content = _build_rdf(articles)
-                    return content, "application/rdf+xml", named(extension="rdf"), []
-            # Multiple formats -> ZIP
-            buf = io.BytesIO()
-            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-                if "csv" in [f.lower() for f in formats]:
-                    zf.writestr("articles.csv", _build_csv(articles))
-                if "ris" in [f.lower() for f in formats]:
-                    zf.writestr("articles.ris", _build_ris(articles))
-                if "rdf" in [f.lower() for f in formats]:
-                    zf.writestr("articles.rdf", _build_rdf(articles))
-            return buf.getvalue(), "application/zip", named(extension="zip"), []
+            def add_references(path: str, of: Sequence[ExportedArticle]) -> None:
+                for extension in asked:
+                    zf.writestr(f"{path}.{extension}", builders[extension](of))
 
-        # file_scope main_only or all: always a ZIP
-        zip_buf = io.BytesIO()
-        with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
-            if file_scope == "main_only":
-                # Flat: metadata files + one file per article (main)
-                if "csv" in [f.lower() for f in formats]:
-                    zf.writestr("articles.csv", _build_csv(articles))
-                if "ris" in [f.lower() for f in formats]:
-                    zf.writestr("articles.ris", _build_ris(articles))
-                if "rdf" in [f.lower() for f in formats]:
-                    zf.writestr("articles.rdf", _build_rdf(articles))
-                for art in articles:
-                    main_file = next(
-                        (
-                            f
-                            for f in (art.files or [])
-                            if (getattr(f, "file_role", None) or "").upper() == "MAIN"
-                        ),
-                        None,
-                    )
-                    if main_file:
-                        try:
-                            data = await self.storage.download(bucket, main_file.storage_key)
-                            name = main_file.original_filename or f"{art.id}.pdf"
-                            name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name)
-                            zf.writestr(name, data)
-                        except Exception as e:
-                            skipped.append(
-                                {
-                                    "article_id": str(art.id),
-                                    "storage_key": main_file.storage_key,
-                                    "reason": str(e),
-                                }
-                            )
-                    # else: article without main file -> metadata only, no error
+            if file_scope == "all":
+                # One folder per article, with its references and every file of it.
+                for row in rows:
+                    article = row.article
+                    folder = _sanitize_folder_name(article.title, article.id)
+                    taken = {f"article.{extension}" for extension in asked}
+                    files = [
+                        (f, f"{folder}/{_untaken(_stored_name(f), taken)}")
+                        for f in article.files or []
+                    ]
+                    main = await self._add_files(zf, article, files, skipped)
+                    add_references(f"{folder}/article", [replace(row, pdf_file=main)])
             else:
-                # all: one folder per article, named id_sanitized_title
-                for art in articles:
-                    folder = _sanitize_folder_name(art.title, art.id)
-                    if "csv" in [f.lower() for f in formats]:
-                        zf.writestr(f"{folder}/article.csv", _build_csv([art]))
-                    if "ris" in [f.lower() for f in formats]:
-                        zf.writestr(f"{folder}/article.ris", _build_ris([art]))
-                    if "rdf" in [f.lower() for f in formats]:
-                        zf.writestr(f"{folder}/article.rdf", _build_rdf([art]))
-                    for f in art.files or []:
-                        try:
-                            data = await self.storage.download(bucket, f.storage_key)
-                            name = (
-                                f.original_filename or f.storage_key.split("/")[-1] or f"{f.id}.bin"
-                            )
-                            name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name)
-                            zf.writestr(f"{folder}/{name}", data)
-                        except Exception as e:
-                            skipped.append(
-                                {
-                                    "article_id": str(art.id),
-                                    "storage_key": f.storage_key,
-                                    "reason": str(e),
-                                }
-                            )
+                # Flat: a PDF is known by its name, which the references carry.
+                taken = {f"articles.{extension}" for extension in asked}
+                if with_files:
+                    for i, row in enumerate(rows):
+                        main_file = next((f for f in row.article.files or [] if _is_main(f)), None)
+                        if main_file is None:
+                            continue
+                        name = _untaken(_name_after(row.article, main_file), taken)
+                        main = await self._add_files(zf, row.article, [(main_file, name)], skipped)
+                        rows[i] = replace(row, pdf_file=main)
+                add_references("articles", rows)
             if skipped:
                 manifest = "Skipped files (could not be included):\n" + "\n".join(
                     f"{s['article_id']}\t{s['storage_key']}\t{s['reason']}" for s in skipped
                 )
                 zf.writestr("README_export.txt", manifest)
-        return zip_buf.getvalue(), "application/zip", named(extension="zip"), skipped
+        return buf.getvalue(), "application/zip", named(extension="zip"), skipped
 
     async def run_export_async(
         self,
@@ -317,11 +273,9 @@ class ArticlesExportService(LoggerMixin):
             project_id, article_ids, formats, file_scope, job_id=job_id
         )
         path = f"exports/{self.user_id}/{job_id}/{name}"
-        await self.storage.upload("articles", path, content, content_type)
+        await self.storage.upload(_BUCKET, path, content, content_type)
         expires_in = 3600
-        download_url = await self.storage.get_signed_url("articles", path, expires_in=expires_in)
-        from datetime import timedelta
-
+        download_url = await self.storage.get_signed_url(_BUCKET, path, expires_in=expires_in)
         expires_at = (datetime.now(UTC) + timedelta(seconds=expires_in)).isoformat()
         return {
             "download_url": download_url,

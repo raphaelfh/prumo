@@ -53,6 +53,11 @@ export const reporting = {
   lineReports: 'Reports: {{n}}',
   lineReasonCount: '{{reason}}: {{n}}',
   lineStudies: 'Studies: {{n}}',
+  lineIncludedByScreening: 'By screening: {{n}}',
+  lineIncludedOfStudies: 'By screening: {{n}}, of {{studies}}',
+  lineOfStudies: '{{n}} studies',
+  lineOfStudiesOne: '1 study',
+  lineIncludedOutside: 'Selected outside prumo: {{n}}',
   lineBeforeSelection: 'Screened before selection: Not recorded',
   lineInProgress: 'Full-text screening is in progress',
 
@@ -134,8 +139,8 @@ export const reporting = {
   mWaiting: '{{n}} records still wait.',
   mWaitingOne: '1 record still waits.',
   mSettledBoth:
-    'Differences were settled by the two people themselves in {{pair}} and by another team member in {{other}}.',
-  mSettledPair: 'Differences were settled by the two people themselves in {{pair}}.',
+    'Differences were settled by one of the two people who had answered in {{pair}} and by another team member in {{other}}.',
+  mSettledPair: 'Differences were settled by one of the two people who had answered in {{pair}}.',
   mSettledOther: 'Differences were settled by another team member in {{other}}.',
   mSettledAfterMerge: '{{n}} records whose copies had different answers were decided again.',
   mSettledAfterMergeOne: '1 record whose copies had different answers was decided again.',
@@ -178,10 +183,14 @@ export const reporting = {
   mReports: '{{n}} reports',
   mReportsOne: '1 report',
   mSelectedOn: ', selected {{date}}',
+  mInReview:
+    'Reports in the review: {{total}}, of which {{included}} by screening and {{outside}} selected outside prumo.',
   mFormExtraction:
     'Data extraction: {{n}} of {{total}} have published answers, with the form "{{form}}" ({{versions}}).',
   mFormQuality:
     'Quality assessment: {{n}} of {{total}} have published answers, with the tool "{{form}}" ({{versions}}).',
+  mFormIncomplete: 'In {{n}} of them, required questions have no answer.',
+  mFormIncompleteOne: 'In 1 of them, required questions have no answer.',
   mFormExtractionGap: '[To complete: how data were extracted. No report has published answers in prumo yet.]',
   mFormQualityGap:
     '[To complete: how the quality of the reports was assessed. No report has published answers in prumo yet.]',

@@ -13,8 +13,9 @@ vi.mock('@/integrations/supabase/client', () => ({
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({user: {id: 'u1'}, session: null, loading: false, signOut: vi.fn()}),
 }));
+const member = vi.hoisted(() => ({role: 'manager'}));
 vi.mock('@/hooks/useProjectMemberRole', () => ({
-  useProjectMemberRole: () => ({role: 'manager', isManager: true, loading: false}),
+  useProjectMemberRole: () => ({role: member.role, isManager: member.role === 'manager', loading: false}),
 }));
 vi.mock('@/hooks/useProjectsQuery', () => ({
   useProjectsQuery: () => ({data: [{id: 'p1', name: 'P'}], isLoading: false, isError: false, refetch: vi.fn()}),
@@ -41,7 +42,10 @@ import {TooltipProvider} from '@/components/ui/tooltip';
 import {ProjectProvider} from '@/contexts/ProjectContext';
 import {SidebarProvider} from '@/contexts/SidebarContext';
 import ProjectView from '@/pages/ProjectView';
+import {articleSaved} from '@/test/helpers/articleSaves';
 import {fetchArticle, fetchArticleFiles, fetchArticleIdsWithMainFile, updateArticle} from '@/services/articlesService';
+import {queryDefaultOptions} from '@/lib/query-client';
+import {invalidateScreening, screeningKeys} from '@/lib/query-keys/screening';
 import {loadProjectArticles, loadProjectById} from '@/services/projectsService';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 import {overviewFixture} from '@/test/helpers/overviewFixtures';
@@ -65,8 +69,26 @@ const LIST = [article('a1', 'Alpha study'), article('a2', 'Beta study')];
 vi.setConfig({testTimeout: 60_000});
 
 let reads: ReturnType<typeof serveSearches>;
+let client: QueryClient;
+
+/** What the server knows of duplicates, at each read. */
+function serveDuplicates(now: () => {checking: boolean; removed: string[]}) {
+  const overview = overviewFixture();
+  server.use(
+    http.get('*/api/v1/projects/p1/screening/records', () =>
+      HttpResponse.json({ok: true, data: {rows: [], removed_duplicate_ids: now().removed}}),
+    ),
+    http.get('*/api/v1/projects/p1/overview', () => {
+      const {checking, removed} = now();
+      const references = {...overview.references, checking_duplicates: checking, removed_duplicates: removed.length};
+      return HttpResponse.json({ok: true, data: {...overview, references}});
+    }),
+  );
+}
 
 beforeEach(() => {
+  member.role = 'manager';
+  client = new QueryClient({defaultOptions: {queries: {...queryDefaultOptions.queries, retry: false}}});
   usePubmedImportRuns.setState({runs: {}, searchRuns: {}, refusedQueries: {}});
   vi.mocked(loadProjectById).mockResolvedValue({ok: true, data: {id: 'p1', name: 'P'}} as never);
   vi.mocked(loadProjectArticles).mockResolvedValue({ok: true, data: LIST} as never);
@@ -84,6 +106,7 @@ beforeEach(() => {
     http.all(`*/api/v1/projects/p1/${path}`, () => HttpResponse.json({ok: true, data}));
   server.use(
     answers('studies', {studies: [], overlap_flags: []}),
+    answers('screening/records', {rows: [], removed_duplicate_ids: []}),
     answers('duplicates/removed/ids', {article_ids: []}),
     answers('external-selection', {items: [], count: 0, overlap_count: 0}),
     answers('external-selection/preview', {
@@ -104,7 +127,7 @@ async function open(...paths: string[]) {
   window.history.replaceState(null, '', '/dashboard');
   for (const path of paths) window.history.pushState(null, '', path);
   render(
-    <QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}>
+    <QueryClientProvider client={client}>
       <TooltipProvider>
         <SidebarProvider>
           <BrowserRouter>
@@ -230,6 +253,61 @@ describe('the two views', () => {
     await tick('Gamma study');
   });
 
+  it('leaves out the copies that a check removes after an import, and then offers the filter', async () => {
+    const copy = article('a3', 'Gamma study');
+    vi.mocked(loadProjectArticles).mockResolvedValue({ok: true, data: [...LIST, copy]} as never);
+    let checking = false;
+    let removed: string[] = [];
+    serveDuplicates(() => ({checking, removed}));
+    await open(ARTICLES);
+    await tick('Gamma study');
+
+    // The import has ended and asked for the check.
+    checking = true;
+    act(() => void invalidateScreening(client, 'p1'));
+    await waitFor(() => expect(client.getQueryData(screeningKeys.overview('p1'))).toMatchObject({references: {checking_duplicates: true}}));
+    await tick('Gamma study');
+    checking = false;
+    removed = ['a3'];
+    await waitFor(() => expect(screen.queryByRole('checkbox', {name: 'Select Gamma study'})).toBeNull(), {timeout: 10_000});
+    await tick('Alpha study');
+    await press('Filter');
+    expect(await screen.findByText('Removed duplicates')).toBeInTheDocument();
+  });
+
+  it.each(['manager', 'reviewer', 'viewer'])('gives a %s the same list, count and filter, and asks for nothing that is refused', async (role) => {
+    member.role = role;
+    let refused = 0;
+    serveDuplicates(() => ({checking: false, removed: ['a2']}));
+    server.use(
+      http.all('*/api/v1/projects/p1/duplicates/*', () => {
+        refused += 1;
+        return HttpResponse.json({ok: false, error: {code: 'FORBIDDEN', message: 'x'}}, {status: 403});
+      }),
+    );
+    await open(ARTICLES);
+    await tick('Alpha study');
+    expect(screen.queryByText('Beta study')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText(/^1 of 1 articles?$/)).toBeInTheDocument();
+    await press('Filter');
+    expect(await screen.findByText('Removed duplicates')).toBeInTheDocument();
+    expect(refused).toBe(0);
+  });
+
+  it('leaves out what a check removed while another section was open', async () => {
+    let removed: string[] = [];
+    serveDuplicates(() => ({checking: false, removed}));
+    await open(ARTICLES);
+    await tick('Beta study');
+    await inSidebar('Data extraction');
+    await waitFor(() => expect(screen.queryByRole('checkbox', {name: 'Select Beta study'})).toBeNull());
+    removed = ['a2'];
+    await inSidebar('Articles');
+    await tick('Alpha study');
+    await waitFor(() => expect(screen.queryByRole('checkbox', {name: 'Select Beta study'})).toBeNull());
+  });
+
   it('Add article from another section opens Articles, not Sources', async () => {
     vi.mocked(loadProjectArticles).mockResolvedValue({ok: true, data: []} as never);
     server.use(
@@ -324,7 +402,7 @@ describe('an article form that was typed in', () => {
     let release = () => {};
     vi.mocked(updateArticle).mockReturnValue(
       new Promise((resolve) => {
-        release = () => resolve({ok: true, data: undefined} as never);
+        release = () => resolve({ok: true, data: {clash: [], now: {}}} as never);
       }),
     );
     await open(FORM);
@@ -391,13 +469,13 @@ describe('leaving the page with unsaved edits of an article', () => {
   });
 
   it('Save and leave saves the article, then goes', async () => {
-    vi.mocked(updateArticle).mockResolvedValue({ok: true, data: undefined} as never);
+    vi.mocked(updateArticle).mockImplementation(articleSaved);
     await open(FORM);
     await typeTitle();
     await inSidebar('Screening');
     await press('Save and leave');
     await waitFor(() => expect(param('tab')).toBe('screening'));
-    expect(updateArticle).toHaveBeenCalledExactlyOnceWith('a1', expect.objectContaining({title: 'Alpha study revised'}));
+    expect(updateArticle).toHaveBeenCalledExactlyOnceWith('a1', {title: 'Alpha study revised'}, expect.anything());
     noQuestion();
   });
 

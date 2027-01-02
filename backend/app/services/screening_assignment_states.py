@@ -273,11 +273,12 @@ async def load_assignments(
     phase: ScreeningPhase,
     assignment_ids: Sequence[UUID] | None = None,
     every_phase: bool = False,
+    without_answer: UUID | None = None,
 ) -> LoadedAssignments:
     """What deriving the project's live ``phase`` assignments (or the given subset) needs:
     for full text, the same articles' title/abstract assignments too. A moved or deleted
     article's assignment is absent. ``every_phase`` (with ``full_text``) reads title/abstract
-    even when no record is in full text.
+    even when no record is in full text. ``without_answer``: as if that answer were taken back.
     """
     repo = ScreeningRepository(db)
     merged = await load_merged_answers(db, project_id)
@@ -307,7 +308,7 @@ async def load_assignments(
     )
     read_ids = None if assignment_ids is None else [*full_text.values(), *title_abstract.values()]
     decisions = await repo.current_decisions(
-        project_id=project_id, assignment_ids=read_ids, hold=HOLD
+        project_id=project_id, assignment_ids=read_ids, hold=HOLD, without=without_answer
     )
     rulings = await repo.latest_rulings(project_id=project_id, assignment_ids=read_ids)
     ai = _ai_decisions(
@@ -340,11 +341,16 @@ async def assignment_states(
     phase: ScreeningPhase,
     policy: ProjectPolicy,
     assignment_ids: Sequence[UUID] | None = None,
+    without_answer: UUID | None = None,
 ) -> dict[UUID, AssignmentSnapshot]:
     """The derived state of the project's live ``phase`` assignments (or the given subset);
-    see ``LoadedAssignments.states``."""
+    see ``LoadedAssignments.states`` and, for ``without_answer``, ``load_assignments``."""
     loaded = await load_assignments(
-        db, project_id=project_id, phase=phase, assignment_ids=assignment_ids
+        db,
+        project_id=project_id,
+        phase=phase,
+        assignment_ids=assignment_ids,
+        without_answer=without_answer,
     )
     return loaded.states(phase, policy)
 

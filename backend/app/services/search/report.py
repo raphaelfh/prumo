@@ -120,6 +120,7 @@ def _run(row: SearchRow, kept: _Kept | None, unfiled: UnfiledImport) -> SearchRe
         register_run=row.register_run,
         found=row.reported_count,
         imported=row.imported,
+        repeated=row.repeated,
         refused=row.refused,
         not_found=row.not_found_count,
         # One of the two is always 0: only a search run in prumo has the first.

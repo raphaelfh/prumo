@@ -338,14 +338,16 @@ describe("Use the protocol's strategy", () => {
   it.each([
     ['Compare', COMPARE, 'dialog'],
     ["Use the protocol's strategy", USE, 'alertdialog'],
-  ])('neither dialog stands over the document after Back: %s', async (_, item, role) => {
+  ])('Back closes the dialog first, and then the strategy: %s', async (_, item, role) => {
     open({read: savedQuery(WHEEZE), path: DOCUMENT_PATH});
     await screen.findByLabelText('Title');
     await userEvent.click(screen.getByRole('button', {name: 'Strategy view'}));
     await choose(item);
     await screen.findByRole(role);
     await back();
-    expect(await screen.findByLabelText('Title')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole(role)).toBeNull());
+    expect(screen.getByRole('textbox', {name: 'PubMed query'})).toBeVisible();
+    await back();
+    expect(await screen.findByLabelText('Title')).toBeInTheDocument();
   });
 });

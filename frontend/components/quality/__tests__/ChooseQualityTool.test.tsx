@@ -13,9 +13,9 @@ vi.mock('@/hooks/hitl/useHITLProjectTemplates', () => ({
   useHITLProjectTemplates: () => ({
     templates: [],
     globalTemplates: [
-      {id: 'g-quadas', name: 'QUADAS-2', instrument: 'quadas2', description: 'Diagnostic accuracy studies'},
-      {id: 'g-probast', name: 'PROBAST', instrument: 'probast', description: null},
-      {id: 'g-probast-ai', name: 'PROBAST+AI', instrument: 'probast_ai', description: null},
+      {id: 'g-quadas', name: 'QUADAS-2', instrument: 'quadas2', made_for: ['diagnostic'], description: 'Diagnostic accuracy studies'},
+      {id: 'g-probast', name: 'PROBAST', instrument: 'probast', made_for: ['predictive_model'], description: null},
+      {id: 'g-probast-ai', name: 'PROBAST+AI', instrument: 'probast_ai', made_for: ['predictive_model'], description: null},
     ],
     loading: false,
     error: false,

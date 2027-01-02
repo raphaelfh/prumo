@@ -109,9 +109,10 @@ async def test_an_article_somebody_started_is_shown(
     assert await _rows(db_session) == before
 
 
-async def test_an_article_of_another_project_is_answered_as_before(
+async def test_an_article_that_is_not_in_the_project_says_so(
     db_session: AsyncSession, db_client: AsyncClient, viewer: UUID
 ) -> None:
     del db_session
     res = await _open(db_client, viewer, uuid4())
-    assert res.status_code == 400, res.text
+    assert res.status_code == 404, res.text
+    assert res.json()["error"]["code"] == "ARTICLE_NOT_IN_PROJECT"

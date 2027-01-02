@@ -1,7 +1,6 @@
 /**
  * Sidebar footer user menu: avatar + dropdown with Profile/Settings, the way to the Team page for
  * a manager inside a project, the ways to report, cite and contribute, and Sign out.
- * Profile shows a toast until a real flow backs it.
  */
 import React, {useRef, useState} from 'react';
 import {ArrowUpRight, ChevronDown, CodeXml, Folder, LogOut, MessageSquare, Quote, Settings, UserPlus, User as UserIcon} from 'lucide-react';
@@ -9,7 +8,6 @@ import {FeedbackDialog} from '@/components/feedback/FeedbackDialog';
 import {REPO_URL} from '@/lib/citation';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {useSignOut} from '@/hooks/useSignOut';
-import {toast} from 'sonner';
 import {Avatar, AvatarFallback, AvatarImage} from '@/components/ui/avatar';
 import {KbdBadge} from '@/components/ui/kbd-badge';
 import {
@@ -24,6 +22,7 @@ import {useUserProfile} from '@/hooks/useNavigation';
 import {useProjectsQuery} from '@/hooks/useProjectsQuery';
 import {useShellLocation} from '@/hooks/useShellLocation';
 import {t} from '@/lib/copy';
+import {PROFILE_HREF} from '@/lib/routes';
 import {isProjectManager} from '@/types/project';
 
 interface UserMenuProps {
@@ -57,8 +56,6 @@ export const UserMenu: React.FC<UserMenuProps> = ({collapsed, onNavigate}) => {
     triggerRef.current?.focus();
     setFeedbackOpen(true);
   };
-
-  const showPlaceholder = (label: string) => toast.info(`${label}: ${t('layout', 'comingSoonTitle').toLowerCase()}`);
 
   return (
     <>
@@ -97,7 +94,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({collapsed, onNavigate}) => {
           <Folder className="mr-2 h-4 w-4" strokeWidth={1.5} />
           {t('layout', 'backToProjects')}
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => showPlaceholder(t('layout', 'profile'))} className="px-2 py-1.5 rounded-md text-[13px] focus:bg-muted/60">
+        <DropdownMenuItem onClick={() => navigate(PROFILE_HREF, undefined, onNavigate)} className="px-2 py-1.5 rounded-md text-[13px] focus:bg-muted/60">
           <UserIcon className="mr-2 h-4 w-4" strokeWidth={1.5} />
           {t('layout', 'profile')}
         </DropdownMenuItem>

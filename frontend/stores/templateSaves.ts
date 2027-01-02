@@ -24,13 +24,22 @@ export interface FieldSave {
   reason: string | null;
 }
 
+/** A new question that was not added: what was typed, to change or to send again. */
+export interface RefusedQuestion {
+  clientKey: string;
+  sectionId: string;
+  label: string;
+  reason: string;
+}
+
 interface TemplateSaves {
   fields: readonly FieldSave[];
+  questions: readonly RefusedQuestion[];
   /** Writes under way, those of sections and new questions included. */
   running: number;
 }
 
-const NONE: TemplateSaves = {fields: [], running: 0};
+const NONE: TemplateSaves = {fields: [], questions: [], running: 0};
 
 const useStore = create<Record<string, TemplateSaves>>(() => ({}));
 
@@ -57,6 +66,23 @@ export const fieldSaves = (templateId: string): readonly FieldSave[] => savesOf(
 
 export const setFieldSaves = (templateId: string, fields: readonly FieldSave[]): void =>
   patch(templateId, {fields});
+
+export const useRefusedQuestions = (templateId: string): readonly RefusedQuestion[] =>
+  useStore((state) => (state[templateId] ?? NONE).questions);
+
+/** Keeps the question, in its place when it is there already. */
+export function keepRefusedQuestion(templateId: string, question: RefusedQuestion): void {
+  const {questions} = savesOf(templateId);
+  const isThere = questions.some(({clientKey}) => clientKey === question.clientKey);
+  patch(templateId, {
+    questions: isThere
+      ? questions.map((other) => (other.clientKey === question.clientKey ? question : other))
+      : [...questions, question],
+  });
+}
+
+export const dropRefusedQuestion = (templateId: string, clientKey: string): void =>
+  patch(templateId, {questions: savesOf(templateId).questions.filter((other) => other.clientKey !== clientKey)});
 
 /** Counts `write` as under way until it ends, so Publish waits for it. */
 export async function trackTemplateWrite<T>(
@@ -87,7 +113,7 @@ export function withFieldSaves<T extends {id: string}>(
 }
 
 /** Forgets what was refused: the template went back to another version. */
-export const forgetFieldSaves = (templateId: string): void => setFieldSaves(templateId, []);
+export const forgetRefused = (templateId: string): void => patch(templateId, {fields: [], questions: []});
 
 /** Forgets the edits of one question: it was deleted. */
 export const forgetSavesOfField = (templateId: string, fieldId: string): void =>

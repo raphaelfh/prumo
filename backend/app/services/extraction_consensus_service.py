@@ -1,10 +1,11 @@
 """Service: consensus decisions + publish with optimistic concurrency."""
 
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_handler import AppError
 from app.models.extraction import ExtractionRunStage
 from app.models.extraction_workflow import (
     ExtractionConsensusDecision,
@@ -24,6 +25,7 @@ from app.repositories.extraction_published_state_repository import (
 from app.repositories.extraction_reviewer_decision_repository import (
     ExtractionReviewerDecisionRepository,
 )
+from app.schemas.common import ApiErrorCode
 from app.services.article_read_service import hold_run_for_work
 from app.services.extraction_run_write import open_run_for_write
 from app.services.extraction_snapshot import pinned_field
@@ -35,13 +37,15 @@ class InvalidConsensusError(Exception):
     """Raised when a consensus decision violates business rules."""
 
 
-class OptimisticConcurrencyError(Exception):
-    """Raised when expected_version doesn't match the published state."""
+class SettledMeanwhileError(AppError):
+    """The question stands otherwise than this person read it: their choice replaces nothing unseen."""
 
-
-_SETTLED_MEANWHILE = (
-    "Somebody else settled this question at the same time. Reload the page to see their answer."
-)
+    def __init__(self, what: str = "Somebody settled this question meanwhile.") -> None:
+        super().__init__(
+            code=ApiErrorCode.CONSENSUS_SETTLED_MEANWHILE.value,
+            message=f"{what} Your answer was not saved.",
+            status_code=409,
+        )
 
 
 class ExtractionConsensusService:
@@ -64,9 +68,14 @@ class ExtractionConsensusService:
         selected_decision_id: UUID | None = None,
         value: dict[str, Any] | None = None,
         rationale: str | None = None,
+        seen_consensus_id: UUID | Literal["unchecked"] | None = "unchecked",
         enforce_contract: bool = True,
     ) -> tuple[ExtractionConsensusDecision, ExtractionPublishedState]:
         """Append one consensus decision and publish its value.
+
+        ``seen_consensus_id`` is the decision its author saw on the question (None: it was
+        open). When another one stands the choice is refused (``SettledMeanwhileError``),
+        unless it is this very choice sent twice, which stores nothing and is answered again.
 
         ``enforce_contract`` canonicalizes a ``manual_override`` value against
         the field as the run's template version pins it and refuses an
@@ -99,14 +108,10 @@ class ExtractionConsensusService:
             decisions = await self._decisions.list_by_run(run_id)
             selected = next((d for d in decisions if d.id == selected_decision_id), None)
             if selected is None:
-                raise InvalidConsensusError(
-                    "The chosen answer is not in this article. Reload the page."
-                )
+                raise InvalidConsensusError("The chosen answer is not in this article any more.")
             # Coordinate guard: selected decision must target the same (instance, field).
             if selected.instance_id != instance_id or selected.field_id != field_id:
-                raise InvalidConsensusError(
-                    "The chosen answer belongs to another question. Reload the page."
-                )
+                raise InvalidConsensusError("The chosen answer belongs to another question.")
             # Reject decisions carry no publishable value; require manual_override instead.
             if selected.decision == ExtractionReviewerDecisionType.REJECT.value:
                 raise InvalidConsensusError(
@@ -148,6 +153,26 @@ class ExtractionConsensusService:
                     raise InvalidConsensusError("field is not part of this run's template version")
                 value = canonicalize_value(value, field)
             published_value = value or {}
+
+        if seen_consensus_id != "unchecked":
+            stands = await self._consensus.standing(
+                run_id=run_id, instance_id=instance_id, field_id=field_id
+            )
+            if (stands and stands.id) != seen_consensus_id:
+                if stands is None:
+                    raise SettledMeanwhileError("This question was opened again meanwhile.")
+                published = await self._published.get(
+                    run_id=run_id, instance_id=instance_id, field_id=field_id
+                )
+                if published is None or (
+                    stands.consensus_user_id,
+                    stands.mode,
+                    stands.selected_decision_id,
+                    stands.value,
+                    stands.rationale,
+                ) != (consensus_user_id, mode_value, selected_decision_id, value, rationale):
+                    raise SettledMeanwhileError
+                return stands, published
 
         consensus_record = ExtractionConsensusDecision(
             run_id=run_id,
@@ -196,7 +221,7 @@ class ExtractionConsensusService:
         )
         if existing is None:
             # Should be impossible: ON CONFLICT means a row exists.
-            raise OptimisticConcurrencyError(_SETTLED_MEANWHILE)
+            raise SettledMeanwhileError
         rowcount = await self._published.update_with_optimistic_lock(
             run_id=run_id,
             instance_id=instance_id,
@@ -206,7 +231,7 @@ class ExtractionConsensusService:
             expected_version=existing.version,
         )
         if rowcount == 0:
-            raise OptimisticConcurrencyError(_SETTLED_MEANWHILE)
+            raise SettledMeanwhileError
         latest = await self._published.get(
             run_id=run_id, instance_id=instance_id, field_id=field_id
         )

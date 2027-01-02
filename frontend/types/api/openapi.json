@@ -8887,6 +8887,11 @@
             "description": "Who else has to do with the article. `none`: nobody else can answer, and nobody else did, so the caller finishes and publishes in one step. `left`: nobody else can answer any more, and somebody did, so the answers are compared first. `team`: somebody else can answer. Told only to whoever may start consensus; null for everybody else. Null too while the article has no run.",
             "title": "Others"
           },
+          "published_unanswered": {
+            "description": "Required questions that a published quality assessment has no answer for; 0 while it is not published, and for extraction, which is not published with one.",
+            "title": "Published Unanswered",
+            "type": "integer"
+          },
           "ready_to_compare": {
             "anyOf": [
               {
@@ -9737,6 +9742,19 @@
             ],
             "title": "Rationale"
           },
+          "seen_consensus_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The consensus decision the client showed for this question, null when it showed none. Another one made since is not overridden: 409 (CONSENSUS_SETTLED_MEANWHILE). Left out, nothing is checked.",
+            "title": "Seen Consensus Id"
+          },
           "selected_decision_id": {
             "anyOf": [
               {
@@ -9916,6 +9934,19 @@
             "minLength": 3,
             "title": "Name",
             "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client's name for this create. Sent again with the same one, after an answer that was lost, it returns what the first request made.",
+            "title": "Request Id"
           }
         },
         "required": [
@@ -10157,6 +10188,17 @@
         "additionalProperties": false,
         "description": "What a person says of the copies of a group; one in neither list is asked again.",
         "properties": {
+          "chosen": {
+            "default": [],
+            "description": "All the records of the group when a person chose them, as they were read; empty for a group that the check found.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Chosen",
+            "type": "array"
+          },
           "confirmed": {
             "default": [],
             "description": "Exactly the records that `DUPLICATE_CONFIRM_NEEDED` named.",
@@ -10213,7 +10255,8 @@
           "code": {
             "enum": [
               "DUPLICATE_GROUP_CHANGED",
-              "DUPLICATE_CONFIRM_NEEDED"
+              "DUPLICATE_CONFIRM_NEEDED",
+              "ARTICLE_REMOVED_DUPLICATE"
             ],
             "title": "Code",
             "type": "string"
@@ -10428,7 +10471,7 @@
         "type": "object"
       },
       "DuplicateCopyRead": {
-        "description": "One record of a group. ``work`` says that an answer exists, never what it says.",
+        "description": "One record of a group.",
         "properties": {
           "abstract": {
             "anyOf": [
@@ -10454,7 +10497,7 @@
             "type": "array"
           },
           "direct": {
-            "description": "It matches the kept copy itself; true of the kept one.",
+            "description": "It matches the kept copy itself, or a person chose to compare the two; true of the kept one.",
             "title": "Direct",
             "type": "boolean"
           },
@@ -10520,7 +10563,7 @@
                 "type": "null"
               }
             ],
-            "description": "Of a direct copy: the MatchLabel of its pair with the kept one. A page must take one it does not know.",
+            "description": "Of a direct copy: the MatchLabel of its pair with the kept one, none when only a person paired them. A page must take one it does not know.",
             "title": "Match Label"
           },
           "pmid": {
@@ -10578,7 +10621,7 @@
                 "type": "null"
               }
             ],
-            "description": "The most advanced work on the record.",
+            "description": "The most advanced work on the record: that it exists, never what it says. Of records a person chose to compare, a screening answer is told only where the record has an outcome in that step or the caller answered it.",
             "title": "Work"
           }
         },
@@ -11081,6 +11124,19 @@
             "format": "uuid",
             "title": "Projectid",
             "type": "string"
+          },
+          "requestId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client's name for this create. Sent again with the same one, after an answer that was lost, it returns what the first request made.",
+            "title": "Requestid"
           },
           "templateId": {
             "format": "uuid",
@@ -12944,6 +13000,23 @@
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "made_for": {
+            "description": "The types of review a quality tool is made for; empty for a form. Another type may use it too.",
+            "items": {
+              "enum": [
+                "interventional",
+                "predictive_model",
+                "diagnostic",
+                "prognostic",
+                "qualitative",
+                "other",
+                "scoping"
+              ],
+              "type": "string"
+            },
+            "title": "Made For",
+            "type": "array"
           },
           "name": {
             "title": "Name",
@@ -15949,6 +16022,11 @@
             "title": "Differed",
             "type": "integer"
           },
+          "incomplete": {
+            "description": "Of `published`, the quality assessments in which a required question has no answer. Always 0 for extraction, which is not published with one.",
+            "title": "Incomplete",
+            "type": "integer"
+          },
           "kind": {
             "enum": [
               "extraction",
@@ -16019,7 +16097,7 @@
             "type": "array"
           },
           "in_review": {
-            "description": "Included reports and those selected outside prumo; every record while screening is not set up.",
+            "description": "Included reports and those selected outside prumo; every record while screening is not set up. `counts.selected_outside` of them only the selection brought.",
             "title": "In Review",
             "type": "integer"
           }
@@ -16064,7 +16142,7 @@
             "type": "integer"
           },
           "settled_by_pair": {
-            "description": "Records with differing answers, settled by one of the people who gave them.",
+            "description": "Records with differing answers, settled by one of the people who gave them, alone.",
             "title": "Settled By Pair",
             "type": "integer"
           },
@@ -17036,6 +17114,27 @@
             "title": "Question Written",
             "type": "boolean"
           },
+          "review_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "interventional",
+                  "predictive_model",
+                  "diagnostic",
+                  "prognostic",
+                  "qualitative",
+                  "other",
+                  "scoping"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until somebody chose one.",
+            "title": "Review Type"
+          },
           "to_register": {
             "description": "Fields needed only to register the review and still short.",
             "title": "To Register",
@@ -17054,6 +17153,11 @@
       },
       "OverviewReferences": {
         "properties": {
+          "checking_duplicates": {
+            "description": "A duplicate check is on its way, so the figures may still change and nobody is sent to screening yet.",
+            "title": "Checking Duplicates",
+            "type": "boolean"
+          },
           "duplicate_groups": {
             "anyOf": [
               {
@@ -17125,9 +17229,24 @@
             "title": "Active Templates",
             "type": "integer"
           },
+          "external_in_scope": {
+            "description": "Reports selected outside prumo that screening did not include: counted here, never in `in_scope`.",
+            "title": "External In Scope",
+            "type": "integer"
+          },
+          "external_published": {
+            "description": "Of `external_in_scope`, those published.",
+            "title": "External Published",
+            "type": "integer"
+          },
           "in_scope": {
             "description": "Included reports (the Included reports scope).",
             "title": "In Scope",
+            "type": "integer"
+          },
+          "incomplete": {
+            "description": "Of `published` and `external_published`, the quality assessments in which a required question has no answer. Always 0 for extraction, which is not published with one.",
+            "title": "Incomplete",
             "type": "integer"
           },
           "published": {
@@ -18077,11 +18196,12 @@
             "type": "integer"
           },
           "externally_selected": {
-            "description": "Active selections of live reports with no title/abstract answer or ruling, and not kept by the AI alone; counted here, not in other_removed or not_yet_screened.",
+            "description": "Active selections of live reports with no title/abstract answer or ruling, and not kept by the AI alone: their part of identified_total, not in other_removed or not_yet_screened. What the review has from outside is `selected_outside`.",
             "title": "Externally Selected",
             "type": "integer"
           },
           "externally_selected_groups": {
+            "description": "Retired; always empty.",
             "items": {
               "$ref": "#/components/schemas/PrismaExternalGroup"
             },
@@ -18199,6 +18319,19 @@
             "title": "Screening Began",
             "type": "boolean"
           },
+          "selected_outside": {
+            "description": "Reports in the review only because they were selected outside prumo: not excluded, and not included by screening, whatever was answered so far.",
+            "title": "Selected Outside",
+            "type": "integer"
+          },
+          "selected_outside_groups": {
+            "description": "The reports of `selected_outside`.",
+            "items": {
+              "$ref": "#/components/schemas/PrismaExternalGroup"
+            },
+            "title": "Selected Outside Groups",
+            "type": "array"
+          },
           "sought_for_retrieval": {
             "title": "Sought For Retrieval",
             "type": "integer"
@@ -18268,7 +18401,6 @@
           "records_not_found",
           "other_removed",
           "externally_selected",
-          "externally_selected_groups",
           "screened",
           "not_yet_screened",
           "screened_decided",
@@ -19148,6 +19280,18 @@
           },
           "quality": {
             "$ref": "#/components/schemas/OverviewStage"
+          },
+          "quality_tool_fits": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether prumo offers a quality tool made for the type of review; null until somebody chose a type. Without one, no quality tool is asked for.",
+            "title": "Quality Tool Fits"
           },
           "references": {
             "$ref": "#/components/schemas/OverviewReferences"
@@ -21344,18 +21488,19 @@
         "type": "object"
       },
       "ProtocolNeed": {
-        "description": "One field the protocol needs, and whether it still falls short.",
+        "description": "One field the protocol needs, or one with a blank to fill, and whether it falls short.",
         "properties": {
           "key": {
             "title": "Key",
             "type": "string"
           },
           "minimum": {
-            "description": "Non-blank items the field needs: 1 for a text.",
+            "description": "Non-blank items the field needs: 1 for a text, 0 for a field that is listed only because a starting text in it still has a [blank].",
             "title": "Minimum",
             "type": "integer"
           },
           "missing": {
+            "description": "Too few items, or a [blank] of a starting text is still in the field.",
             "title": "Missing",
             "type": "boolean"
           },
@@ -24875,15 +25020,41 @@
         "title": "RunViewInstance",
         "type": "object"
       },
+      "RunViewRemovedDuplicate": {
+        "description": "The article was removed as a duplicate: the review goes on in the article that stays.\n\n`takes_answers` is false when nobody had worked on it: every write is then refused with 409\n`ARTICLE_REMOVED_DUPLICATE`.",
+        "properties": {
+          "kept_article_id": {
+            "format": "uuid",
+            "title": "Kept Article Id",
+            "type": "string"
+          },
+          "kept_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kept Title"
+          },
+          "takes_answers": {
+            "title": "Takes Answers",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kept_article_id",
+          "kept_title",
+          "takes_answers"
+        ],
+        "title": "RunViewRemovedDuplicate",
+        "type": "object"
+      },
       "RunViewResponse": {
         "description": "``RunDetailResponse`` (run + blind-filtered workflow rows) plus the three\npieces the run-open form needs server-side: the frozen entity_types tree,\nthe caller's current_values, and the instances for the run's\n(article_id, template_id) scope.",
         "properties": {
-          "article_removed": {
-            "default": false,
-            "description": "The article was removed as a duplicate before anybody worked on it: every write is refused with 409 `ARTICLE_REMOVED_DUPLICATE`.",
-            "title": "Article Removed",
-            "type": "boolean"
-          },
           "consensus_decisions": {
             "items": {
               "$ref": "#/components/schemas/ConsensusDecisionResponse"
@@ -24989,6 +25160,16 @@
             "default": 0,
             "title": "Ready Count",
             "type": "integer"
+          },
+          "removed_duplicate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunViewRemovedDuplicate"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "review_question": {
             "anyOf": [
@@ -27863,6 +28044,12 @@
             ],
             "title": "First Author"
           },
+          "form_answers": {
+            "default": false,
+            "description": "The caller can take this included article out by an answer or a ruling now, and data extraction or quality assessment holds answers of it: that they exist, never whose or what. Always false to anybody else. A value that only the AI proposed is no answer.",
+            "title": "Form Answers",
+            "type": "boolean"
+          },
           "has_pdf": {
             "title": "Has Pdf",
             "type": "boolean"
@@ -28355,11 +28542,17 @@
             "format": "uuid",
             "title": "Decision Id",
             "type": "string"
+          },
+          "leaves_included": {
+            "description": "Taking this answer back takes the article out of the included ones, and data extraction or quality assessment holds answers of it, which are kept.",
+            "title": "Leaves Included",
+            "type": "boolean"
           }
         },
         "required": [
           "decision_id",
-          "assignment_id"
+          "assignment_id",
+          "leaves_included"
         ],
         "title": "ScreeningUndoable",
         "type": "object"
@@ -28617,6 +28810,11 @@
           },
           "refused": {
             "title": "Refused",
+            "type": "integer"
+          },
+          "repeated": {
+            "description": "Of `imported`, further copies of a record of the same file: counted there, and only once among the records identified.",
+            "title": "Repeated",
             "type": "integer"
           }
         },
@@ -29138,6 +29336,11 @@
             ],
             "description": "Only for a search run on ClinicalTrials.gov."
           },
+          "repeated": {
+            "description": "Of `imported`, further copies of a record of the same file: counted there, and only once among the records identified.",
+            "title": "Repeated",
+            "type": "integer"
+          },
           "searched_on": {
             "format": "date",
             "title": "Searched On",
@@ -29423,6 +29626,11 @@
               }
             ],
             "description": "Only for a search run on ClinicalTrials.gov."
+          },
+          "repeated": {
+            "description": "Of `imported`, further copies of a record of the same file: counted there, and only once among the records identified.",
+            "title": "Repeated",
+            "type": "integer"
           },
           "reported_count": {
             "anyOf": [
@@ -29885,6 +30093,19 @@
               }
             ],
             "title": "Parent Entity Type Id"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client's name for this create. Sent again with the same one, after an answer that was lost, it returns what the first request made.",
+            "title": "Request Id"
           }
         },
         "required": [
@@ -32247,6 +32468,19 @@
               }
             ],
             "title": "Other Placeholder"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client's name for this create. Sent again with the same one, after an answer that was lost, it returns what the first request made.",
+            "title": "Request Id"
           },
           "sort_order": {
             "default": 0,
@@ -35410,7 +35644,7 @@
     },
     "/api/v1/hitl/sessions": {
       "post": {
-        "description": "Open or resume a HITL session for an article.\n\nBody shape depends on ``kind``:\n\n* ``quality_assessment``: pass ``global_template_id`` (PROBAST / QUADAS-2 / ...)\n  for the first call. The service clones the global template into the\n  project (idempotent) and ensures one instance per top-level domain.\n  Subsequent calls may pass ``project_template_id`` directly to skip the\n  clone lookup.\n* ``extraction``: pass ``project_template_id``. Extraction templates are\n  authored per-project; there is no global pool to clone from.\n\nRe-calling reuses the existing in-flight Run instead of forking a new\none. A finalized Run is returned read-only \u2014 the client should call the\nreopen endpoint to start a revision.\n\nA member who can only read gets what is there and creates nothing: 200 with\nthe run that stands, or 404 ``RUN_NOT_STARTED`` while nobody has started.",
+        "description": "Open or resume a HITL session for an article.\n\nBody shape depends on ``kind``:\n\n* ``quality_assessment``: pass ``global_template_id`` (PROBAST / QUADAS-2 / ...)\n  for the first call. The service clones the global template into the\n  project (idempotent) and ensures one instance per top-level domain.\n  Subsequent calls may pass ``project_template_id`` directly to skip the\n  clone lookup.\n* ``extraction``: pass ``project_template_id``. Extraction templates are\n  authored per-project; there is no global pool to clone from.\n\nRe-calling reuses the existing in-flight Run instead of forking a new\none. A finalized Run is returned read-only \u2014 the client should call the\nreopen endpoint to start a revision.\n\nA member who can only read gets what is there and creates nothing: 200 with\nthe run that stands, or 404 ``RUN_NOT_STARTED`` while nobody has started.\n\nAn article that is not in the project answers 404 ``ARTICLE_NOT_IN_PROJECT``.",
         "operationId": "open_hitl_session_api_v1_hitl_sessions_post",
         "requestBody": {
           "content": {
@@ -37201,7 +37435,7 @@
                 }
               }
             },
-            "description": "DUPLICATE_GROUP_CHANGED: the group is not the one that was shown. DUPLICATE_CONFIRM_NEEDED: `details` names the records that hold data"
+            "description": "DUPLICATE_GROUP_CHANGED: the group is not the one that was shown. DUPLICATE_CONFIRM_NEEDED: `details` names the records that hold data. ARTICLE_REMOVED_DUPLICATE: a record of `chosen` is removed already"
           },
           "422": {
             "content": {
@@ -37383,6 +37617,30 @@
               "description": "Start at the group that holds this record, or at the first one.",
               "title": "Article"
             }
+          },
+          {
+            "description": "Records to compare as one group instead, whether or not a check paired them.",
+            "in": "query",
+            "name": "chosen",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 5,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Records to compare as one group instead, whether or not a check paired them.",
+              "title": "Chosen"
+            }
           }
         ],
         "responses": {
@@ -37398,6 +37656,12 @@
           },
           "403": {
             "description": "Only project managers review duplicates"
+          },
+          "404": {
+            "description": "A record of `chosen` is not in this project"
+          },
+          "409": {
+            "description": "ARTICLE_REMOVED_DUPLICATE: a record of `chosen` is removed already"
           },
           "422": {
             "content": {

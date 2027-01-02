@@ -165,13 +165,13 @@ test("screens as a pair, resolves a record and reads PRISMA", async ({ browser }
   await expect(reviewer.getByText("You: Include.")).toBeVisible();
   await answerWith(reviewer, "i");
   await expect(headline(reviewer)).toHaveText("You are done");
-  await expect(reviewer.getByText("4 wait for a second person.")).toBeVisible();
+  await expect(reviewer.getByText(/^4 wait until the answers of .+ count\./)).toBeVisible();
   // The list takes the last answer back and opens its record; B gives the same answer again.
   await reviewer.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(recordTitle(reviewer, DELTA.title)).toBeFocused();
   await answerWith(reviewer, "i");
   await expect(headline(reviewer)).toHaveText("You are done");
-  await expect(reviewer.getByText("4 wait for a second person.")).toBeVisible();
+  await expect(reviewer.getByText(/^4 wait until the answers of .+ count\./)).toBeVisible();
 
   // 3. Reviewer C by API: agrees on Alpha and Gamma, disagrees on Beta, Delta last.
   const reviewerCToken = await login(REVIEWER_C_EMAIL, FIXTURE_PASSWORD);

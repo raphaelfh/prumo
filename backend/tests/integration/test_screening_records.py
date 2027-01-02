@@ -28,6 +28,7 @@ from app.services.screening_assignment_states import assignment_states
 from app.services.screening_policy import load_policy
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
+from tests.integration.helpers.form_answers import propose_in_form
 from tests.integration.helpers.screening_ai_fixtures import request
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
@@ -41,7 +42,15 @@ from tests.integration.helpers.screening_fixtures import (
     set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
-from tests.integration.test_duplicate_answers import _answer, _articles, _ok, _restore, _undo, _wait
+from tests.integration.test_duplicate_answers import (
+    _answer,
+    _articles,
+    _give_work,
+    _ok,
+    _restore,
+    _undo,
+    _wait,
+)
 from tests.integration.test_project_overview_service import _overview
 
 MANAGER = SEED.primary_profile
@@ -77,6 +86,7 @@ _WIRE_FIELDS = {
     "my_answered_at",
     "second_look",
     "ai_decision",
+    "form_answers",
 }
 
 
@@ -479,6 +489,78 @@ async def test_has_pdf_only_with_a_main_file(db_session: AsyncSession) -> None:
     rows = _by_article(await _records(db, MANAGER, project_id))
 
     assert [rows[str(i)]["has_pdf"] for i in (bare, supplement, main)] == [False, False, True]
+
+
+async def _form_answers(
+    db: AsyncSession, user: UUID, project_id: UUID, query: str = ""
+) -> set[UUID]:
+    rows = (await _records(db, user, project_id, query))["rows"]
+    return {UUID(row["article_id"]) for row in rows if row["form_answers"]}
+
+
+@pytest.mark.parametrize("full_text", [False, True])
+async def test_form_answers_only_on_an_included_article_that_has_them(
+    db_session: AsyncSession, full_text: bool
+) -> None:
+    """Only its author can take the article out, so nobody else learns that a form was begun."""
+    db = db_session
+    project_id = await make_project(db)
+    included, excluded, untouched, proposed, waiting = await _articles(db, project_id, 5)
+    await set_policy(
+        db, project_id, title_abstract="one_person", full_text="one_person" if full_text else "none"
+    )
+    for article_id in (included, excluded, waiting):
+        await _give_work(db, project_id, article_id, "extraction")
+    await propose_in_form(db, project_id, proposed)
+    others = [await add_member(db, project_id, r) for r in ("reviewer", "consensus", "viewer")]
+    title = {
+        UUID(row["article_id"]): UUID(row["assignment_id"])
+        for row in (await _records(db, MANAGER, project_id))["rows"]
+    }
+    for article_id in (included, excluded, untouched, proposed):
+        kept = full_text or article_id != excluded
+        await add_decision(db, title[article_id], MANAGER, "include" if kept else "exclude")
+    if full_text:
+        rows = (await _records(db, MANAGER, project_id, "?phase=full_text"))["rows"]
+        for row in rows:
+            decision = "exclude" if UUID(row["article_id"]) == excluded else "include"
+            await add_decision(
+                db,
+                UUID(row["assignment_id"]),
+                MANAGER,
+                decision,
+                reason="Wrong population" if decision == "exclude" else None,
+            )
+        # Only the last step gives the included articles.
+        assert not await _form_answers(db, MANAGER, project_id, "?phase=title_abstract")
+
+    for query in ("", "?phase=full_text" if full_text else "?phase=title_abstract"):
+        assert await _form_answers(db, MANAGER, project_id, query) == {included}
+        for user in others:
+            assert await _form_answers(db, user, project_id, query) == set()
+
+
+async def test_form_answers_of_a_settled_article_go_to_whoever_may_settle_it_again(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    settled, agreed = await _articles(db, project_id, 2)
+    await set_policy(db, project_id, title_abstract="two_people")
+    first, second, outsider = [await add_member(db, project_id, "reviewer") for _ in range(3)]
+    settles, viewer = [await add_member(db, project_id, r) for r in ("consensus", "viewer")]
+    on_settled, on_agreed = await enroll_articles(db, project_id, [settled, agreed], by=MANAGER)
+    for article_id in (settled, agreed):
+        await _give_work(db, project_id, article_id, "extraction")
+    for assignment, said in ((on_settled, "exclude"), (on_agreed, "include")):
+        await add_decision(db, assignment, first, "include")
+        await add_decision(db, assignment, second, said)
+    await add_ruling(db, on_settled, MANAGER, "include")
+
+    for user in (MANAGER, settles, first, second):
+        assert await _form_answers(db, user, project_id) == {settled}
+    for user in (outsider, viewer):
+        assert await _form_answers(db, user, project_id) == set()
 
 
 async def test_moved_article_drops_out(db_session: AsyncSession) -> None:

@@ -259,12 +259,7 @@ export function RunStatus({ open, onOpenChange }: { open?: boolean; onOpenChange
               <UserRound className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
               <span>
                 {t('runs', 'statusYouReviewAs').replace('{{role}}', t('common', ROLE_COPY[role]))}
-                {(isBlind || canReveal) && !alone && (
-                  <>
-                    {' · '}
-                    {t('runs', isBlind ? 'blindSuffix' : 'revealedSuffix')}
-                  </>
-                )}
+                {isBlind && !alone && ` · ${t('runs', 'blindSuffix')}`}
               </span>
               {canReveal && onReveal && (
                 <Button size="xs" variant="outline" className="ml-auto" onClick={() => { setOpen(false); onReveal(); }}>

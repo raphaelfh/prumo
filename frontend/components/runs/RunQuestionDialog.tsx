@@ -40,12 +40,17 @@ export function RunQuestionDialog({ question, onClose }: { question: RunQuestion
         <AlertDialogHeader>
           <AlertDialogTitle>{shown?.title}</AlertDialogTitle>
           <AlertDialogDescription asChild>
-            <div className="space-y-2">{shown?.lines.map((line) => <p key={line}>{line}</p>)}</div>
+            <div className="space-y-2">{shown?.lines.map((line) => (typeof line === 'string' ? <p key={line}>{line}</p> : (
+              <div key={line.text}>
+                <p>{line.text}</p>
+                <ul className="list-disc pl-5 text-foreground">{line.names.map((name, i) => <li key={`${i} ${name}`}>{name}</li>)}</ul>
+              </div>
+            )))}</div>
           </AlertDialogDescription>
         </AlertDialogHeader>
         {/* Three ways on or more do not fit one row in plain words. */}
         <AlertDialogFooter className={cn(others.length > 0 && 'sm:flex-col-reverse sm:space-x-0 gap-2')}>
-          <AlertDialogCancel>{others.length > 0 ? t('runs', 'goBack') : t('common', 'cancel')}</AlertDialogCancel>
+          <AlertDialogCancel>{shown?.cancelLabel ?? (others.length > 0 ? t('runs', 'goBack') : t('common', 'cancel'))}</AlertDialogCancel>
           {[...others].reverse().map((other) => (
             <Button key={other.label} variant="outline" size="sm" onClick={() => answer(other.shows ? () => { showing.current = other.onSelect; onClose(); } : other.onSelect)}>
               {other.label}

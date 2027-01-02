@@ -28,7 +28,7 @@ const FACTS = {
   full_text: {decided_by_one: 0, decided_by_two: 0, waiting: 0, settled_by_pair: 0, settled_by_other: 0, settled_after_merge: 0, choice_changes: []},
   full_text_in_progress: null, reports_not_retrieved: null, external_groups: [], eligibility_changes_after_screening: null,
   counts: {identified: [{source: 'pubmed', count: 10}], identified_total: 10, duplicates_removed: 0, screened: 10, not_yet_screened: 0,
-    externally_selected: 0, externally_selected_groups: []},
+    selected_outside: 0, selected_outside_groups: []},
 };
 const PROTOCOL_URL = '*/api/v1/projects/:projectId/protocol';
 const BEGAN = '2026-11-20T10:00:00Z';

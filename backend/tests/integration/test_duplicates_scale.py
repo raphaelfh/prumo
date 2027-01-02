@@ -45,6 +45,7 @@ from tests.integration.helpers.outdated_statistics import (
     rereads,
 )
 from tests.integration.helpers.screening_ai_fixtures import make_consent
+from tests.integration.helpers.screening_fixtures import set_policy
 from tests.integration.helpers.shared_fixtures import make_project
 from tests.integration.helpers.statement_limit import read_within
 
@@ -263,7 +264,8 @@ async def _fill_pairs(db: AsyncSession) -> UUID:
         ("study_reads", _STUDIES),
         ("external_ids", _PAIRS),
         ("external_count", _PAIRS),
-        ("external_groups", _PAIRS),
+        ("external_unanswered", _PAIRS),
+        ("external_scope", _PAIRS),
         ("external_read", _PAIRS),
         ("ai_selection", _PAIRS),
         ("ai_results", _AI_RUNS),
@@ -316,8 +318,10 @@ async def _count(db: AsyncSession, project_id: UUID, read: str) -> int:
         return len(await external.active_ids(db, project_id))
     if read == "external_count":
         return await external.active_count(db, project_id)
-    if read == "external_groups":
-        return sum(n for _, _, n in await external.unanswered_groups(db, project_id))
+    if read == "external_unanswered":
+        return await external.unanswered_count(db, project_id)
+    if read == "external_scope":
+        return len(await external._external_scope(db, project_id))
     if read == "external_read":
         return len((await external.read(db, project_id, include_overlap=False)).items)
     if read == "ai_selection":
@@ -428,7 +432,10 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             "full_text_work": lambda: policies.has_full_text_work(**whole),
             "leaving_at_start": lambda: policies.leaving_at_start(**whole),
             "external_ids": lambda: external_selection_service.active_ids(db, project_id),
-            "external_groups": lambda: external_selection_service.unanswered_groups(db, project_id),
+            "external_unanswered": lambda: external_selection_service.unanswered_count(
+                db, project_id
+            ),
+            "external_scope": lambda: external_selection_service._external_scope(db, project_id),
             "external_count": lambda: external_selection_service.active_count(db, project_id),
             "external_read": lambda: external_selection_service.read(
                 db, project_id, include_overlap=False
@@ -473,7 +480,8 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             "ai_place",
             "ai_next",
             "external_ids",
-            "external_groups",
+            "external_unanswered",
+            "external_scope",
             "external_count",
             "external_read",
             "study_reads",
@@ -633,7 +641,8 @@ async def test_translated_titles_at_20k(
 
 
 async def _fill_groups(db: AsyncSession, group_size: int) -> UUID:
-    """20,000 records, all to be screened and 5,000 answered; 2,000 pairs wait, in groups of
+    """20,000 records, all to be screened, 5,000 answered and kept, and 2,500 answered at full
+    text; 2,000 pairs wait, in groups of
     ``group_size`` around their first record; 4,000 records are removed, a quarter of them into
     a record that waits."""
     project_id = await make_project(db)
@@ -692,22 +701,24 @@ async def _fill_groups(db: AsyncSession, group_size: int) -> UUID:
             for copy, kept in zip(ids[-_REMOVED:], keepers, strict=True)
         ],
     )
-    entered = select(ScreeningAssignment.article_id, ScreeningAssignment.id).where(
-        ScreeningAssignment.project_id == project_id, ScreeningAssignment.phase == TITLE_ABSTRACT
-    )
-    assignments = dict((await db.execute(entered)).tuples().all())
-    await db.execute(
-        insert(ScreeningDecision),
-        [
-            {
-                "id": uuid4(),
-                "assignment_id": assignments[article],
-                "reviewer_id": SEED.primary_profile,
-                "decision": "include",
-            }
-            for article in ids[::4]
-        ],
-    )
+    await set_policy(db, project_id, title_abstract="one_person", full_text="one_person")
+    for phase, answered in ((TITLE_ABSTRACT, ids[::4]), (FULL_TEXT, ids[::8])):
+        entered = select(ScreeningAssignment.article_id, ScreeningAssignment.id).where(
+            ScreeningAssignment.project_id == project_id, ScreeningAssignment.phase == phase
+        )
+        assignments = dict((await db.execute(entered)).tuples().all())
+        await db.execute(
+            insert(ScreeningDecision),
+            [
+                {
+                    "id": uuid4(),
+                    "assignment_id": assignments[article],
+                    "reviewer_id": SEED.primary_profile,
+                    "decision": "include",
+                }
+                for article in answered
+            ],
+        )
     return project_id
 
 
@@ -738,6 +749,7 @@ async def test_the_page_reads_at_20k(_engine: AsyncEngine, group_size: int) -> N
             "groups": 1000,
             "removed": 1000,
             "removed/ids": 1000,
+            "chosen": 1000,
         }.items()
     }
     waiting = -(-_WAITING // (group_size - 1))
@@ -745,12 +757,23 @@ async def test_the_page_reads_at_20k(_engine: AsyncEngine, group_size: int) -> N
     async def read(db: AsyncSession, project_id: UUID, path: str) -> tuple[dict[str, Any], str]:
         """The fastest of three: a full garbage collection of the test process takes 140 ms."""
         ms = float("inf")
+        url = f"/api/v1/projects/{project_id}/duplicates/{path}"
+        if path == "chosen":
+            ids = await db.scalars(
+                text(
+                    "SELECT id FROM public.articles WHERE project_id = :p ORDER BY created_at LIMIT 5"
+                ),
+                {"p": project_id},
+            )
+            url = f"/api/v1/projects/{project_id}/duplicates/groups?" + "&".join(
+                f"chosen={article_id}" for article_id in ids
+            )
         whole = await _whole_reads(db)
         async with client_as(str(SEED.primary_profile), db) as client:
 
             async def timed() -> tuple[Response, float]:
                 started = time.perf_counter()
-                got = await client.get(f"/api/v1/projects/{project_id}/duplicates/{path}")
+                got = await client.get(url)
                 return got, (time.perf_counter() - started) * 1000
 
             for _ in range(3):
@@ -772,6 +795,9 @@ async def test_the_page_reads_at_20k(_engine: AsyncEngine, group_size: int) -> N
         assert len(got["groups"][0]["groups"]) == (20 if group_size == 2 else 3)
         assert (got["removed"][0]["total"], len(got["removed"][0]["items"])) == (_REMOVED, 50)
         assert len(got["removed/ids"][0]["article_ids"]) == _REMOVED
+        (chosen,) = got["chosen"][0]["groups"]
+        worked = [copy["work"] for copy in chosen["copies"]]
+        assert sorted(worked, key=str) == [None, None, None, "full_text", "title_abstract"]
         return [line for line in lines if "OVER" in line]
 
     try:

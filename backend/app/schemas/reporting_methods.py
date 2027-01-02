@@ -52,7 +52,7 @@ class MethodsPhaseFacts(BaseModel):
         "disagreement. Unanswered records selected outside prumo are not counted."
     )
     settled_by_pair: int = Field(
-        description="Records with differing answers, settled by one of the people who gave them."
+        description="Records with differing answers, settled by one of the people who gave them, alone."
     )
     settled_by_other: int = Field(
         description="Records with differing answers, settled by somebody who did not answer."
@@ -277,6 +277,12 @@ class MethodsForm(BaseModel):
     name: str
     versions: list[int] = Field(description="The form's versions behind the answers, ascending.")
     published: int = Field(description="Reports with published answers, as an export counts them.")
+    # Always sent; the factory only makes it optional in the generated type, for an older API.
+    incomplete: int = Field(
+        default_factory=lambda: 0,
+        description="Of `published`, the quality assessments in which a required question has no "
+        "answer. Always 0 for extraction, which is not published with one.",
+    )
     by_one: int = Field(description="Of them, those in which one person gave answers.")
     by_two: int = Field(
         description="Those in which two or more people did. In neither figure when nobody's own "
@@ -300,7 +306,7 @@ class MethodsForms(BaseModel):
 
     in_review: int = Field(
         description="Included reports and those selected outside prumo; every record while "
-        "screening is not set up."
+        "screening is not set up. `counts.selected_outside` of them only the selection brought."
     )
     forms: list[MethodsForm] = Field(
         description="Active forms with a published report, extraction first."

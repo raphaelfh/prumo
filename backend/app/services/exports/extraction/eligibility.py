@@ -18,11 +18,13 @@ from app.models.extraction import ExtractionRun, ExtractionRunStage
 from app.models.extraction_workflow import ExtractionReviewerDecision, ExtractionReviewerState
 from app.services.current_run import CurrentRunResolver
 
-#: How a file names a reason; the export dialog says the same (``lib/copy/scope.ts``).
+#: How a file names a reason. Before consensus it says one thing, true for whoever reads the file:
+#: how far each article got is in the worklist, which shows each person their own part, and the
+#: export dialog counts by that (``HITLExportDialog``).
 OMIT_REASON_LABELS: Final[Mapping[str, str]] = {
     "outside_scope": "Outside the chosen articles",
-    "no_run": "Not started",
-    "pending": "Opened, no answers yet",
+    "no_run": "Not finished yet",
+    "pending": "Not finished yet",
     "extract": "Not finished yet",
     "consensus": "Finished, not published yet",
     "cancelled": "Cancelled",
@@ -79,8 +81,8 @@ async def eligible_single_user(
     """Articles where the target reviewer has ≥ 1 non-reject decision (FR-014).
 
     Single-user mode tolerates any non-terminal Run stage (the reviewer
-    may have started before consensus). ``cancelled`` runs and runs
-    with no decisions from this reviewer are omitted.
+    may have started before consensus). ``cancelled`` runs and articles
+    with no decisions from this reviewer, opened or not, are omitted.
     """
     if not candidate_ids:
         return Eligibility([], [], {})
@@ -88,9 +90,6 @@ async def eligible_single_user(
     runs_by_article = await CurrentRunResolver(db).current_by_article(
         project_id=project_id, template_id=template_id, article_ids=candidate_ids
     )
-
-    if not runs_by_article:
-        return Eligibility([], [(aid, "no_run") for aid in candidate_ids], {})
 
     # Eligibility: at least one non-reject reviewer decision for this
     # reviewer on this run.
@@ -115,13 +114,10 @@ async def eligible_single_user(
     kept_article_ids: list[UUID] = []
     for aid in candidate_ids:
         run = runs_by_article.get(aid)
-        if run is None:
-            omitted.append((aid, "no_run"))
-            continue
-        if run.stage == ExtractionRunStage.CANCELLED.value:
+        if run is not None and run.stage == ExtractionRunStage.CANCELLED.value:
             omitted.append((aid, "cancelled"))
             continue
-        if run.id not in eligible_run_ids:
+        if run is None or run.id not in eligible_run_ids:
             omitted.append((aid, "no_decisions_from_reviewer"))
             continue
         kept_article_ids.append(aid)

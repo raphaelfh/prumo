@@ -21,7 +21,8 @@ import {toast} from 'sonner';
 import type {AddEntryDialogProps} from '@/components/extraction/AddEntryDialog';
 import {t} from '@/lib/copy';
 import {DEFAULT_ENTRY_NOUN, entryKeyOf, keyFieldOf} from '@/lib/extraction/entryKey';
-import {ApiError, createEntry} from '@/integrations/api/client';
+import {ApiError} from '@/integrations/api/client';
+import {createEntry} from '@/integrations/api/entries';
 import type {ExtractionEntityTypeWithFields, ExtractionInstance} from '@/types/extraction';
 
 export interface UseAddEntryArgs {

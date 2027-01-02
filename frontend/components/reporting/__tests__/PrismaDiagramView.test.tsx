@@ -36,7 +36,8 @@ const COUNTS = {
   records_not_found: 0,
   other_removed: 0,
   externally_selected: 0,
-  externally_selected_groups: [],
+  selected_outside: 0,
+  selected_outside_groups: [],
   screened: 5,
   not_yet_screened: 0,
   screened_decided: 3,
@@ -179,8 +180,8 @@ describe('PrismaDiagramView export', () => {
 
   it.each([[0], [2]])('with no record and %i reports selected elsewhere', async (external) => {
     const none = {...COUNTS, identified: [], identified_total: 0, screened: 0, screened_decided: 0, excluded: 0,
-      excluded_by_reason: [], sought_for_retrieval: 0, ta_included: 0, externally_selected: external,
-      externally_selected_groups: external ? [{source: 'Registry', selected_on: null, count: external}] : []};
+      excluded_by_reason: [], sought_for_retrieval: 0, ta_included: 0, selected_outside: external,
+      selected_outside_groups: external ? [{source: 'Registry', selected_on: null, count: external}] : []};
     server.use(http.get(PRISMA_URL, () => HttpResponse.json({ok: true, data: none})));
     view();
     if (external) {

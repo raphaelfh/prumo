@@ -17,7 +17,7 @@
  * says so; a removed duplicate is marked all the same, because duplicates are
  * found and removed before that choice.
  */
-import {useQuery} from '@tanstack/react-query';
+import {queryOptions, useQuery} from '@tanstack/react-query';
 
 import {screeningConfigQueryOptions} from '@/hooks/screening/useScreeningConfig';
 import {articleScreeningStage, type ArticleStage} from '@/lib/screening/articleStage';
@@ -44,6 +44,19 @@ function toStages(read: ScreeningRecordsRead): Stages {
   return stages;
 }
 
+/** The one phase-less read, which every member may ask for. */
+export function articleRecordsQueryOptions(projectId: string) {
+  return queryOptions({
+    queryKey: screeningKeys.records(projectId),
+    retry: false,
+    queryFn: async () => {
+      const result = await fetchScreeningRecords(projectId);
+      if (!result.ok) throw result.error;
+      return result.data;
+    },
+  });
+}
+
 export function useArticleScreeningStages(projectId: string): {stageOf(articleId: string): ArticleStage | null} {
   const {data: config} = useQuery({
     ...screeningConfigQueryOptions(projectId),
@@ -53,16 +66,10 @@ export function useArticleScreeningStages(projectId: string): {stageOf(articleId
   const configured = config !== undefined && whoDecides(config).title_abstract !== null;
 
   const {data} = useQuery({
-    queryKey: screeningKeys.records(projectId),
+    ...articleRecordsQueryOptions(projectId),
     enabled: Boolean(projectId),
     staleTime: STALE_TIME_MS,
-    retry: false,
     retryOnMount: false,
-    queryFn: async () => {
-      const result = await fetchScreeningRecords(projectId);
-      if (!result.ok) throw result.error;
-      return result.data;
-    },
     select: toStages,
     // `select` gives a Map and a Set, which structural sharing cannot compare.
     structuralSharing: false,

@@ -336,6 +336,10 @@ class ExportLayout:
     cells: Mapping[ValueKey, CellRecord] = field(default_factory=dict)
     # One project map, in Member-letter order: rater id -> label (§6, D4).
     rater_labels: Mapping[UUID, str] = field(default_factory=dict)
+    # version_id -> the sections an article answered on that version was asked; a narrow one (D5) has none.
+    sections_by_version: Mapping[UUID | None, tuple[SectionDescriptor, ...]] = field(
+        default_factory=dict
+    )
     # version_id -> field_id -> the run's pinned field; canonical equality reads it.
     pinned_fields: Mapping[UUID, Mapping[UUID, RunViewField]] = field(default_factory=dict)
     # (article_id, instance_id, field_id) with a source=ai proposal in ANY run (§7).
@@ -651,6 +655,7 @@ class ExtractionExportService(LoggerMixin):
             raters_by_run=raters_by_run,
             cells=cells,
             rater_labels=rater_labels,
+            sections_by_version={v.version_id: v.sections for v in (active, *pinned)},
             pinned_fields=pinned_fields,
             ai_proposed=ai_proposed,
         )

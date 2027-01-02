@@ -4,15 +4,14 @@ import { deriveConsensusResolution } from './reconciliation';
 
 const dec = (coord: string, created_at: string, mode = 'select_existing') => {
   const [instance_id, field_id] = coord.split('_');
-  return { instance_id, field_id, created_at, mode, value: { value: 'x' } };
+  return { id: created_at, instance_id, field_id, created_at, mode };
 };
 
 const baseParams = {
   consensusDecisions: [] as ReturnType<typeof dec>[],
-  publishedCoords: new Set<string>(),
+  published: new Map<string, unknown>(),
   divergentCoords: new Set<string>(),
   decisionCountByCoord: new Map<string, number>(),
-  participantCount: 2,
   requiredCoords: [] as string[],
 };
 
@@ -42,6 +41,15 @@ describe('deriveConsensusResolution', () => {
     expect(v.resolvedByCoord.get('i1_f1')!.mode).toBe('manual_override');
   });
 
+  it('a settled question holds the answer that will be published, also when it is the answer of a reviewer', () => {
+    const v = deriveConsensusResolution({
+      ...baseParams,
+      published: new Map([['i1_f1', { value: 'Cohort' }]]),
+      consensusDecisions: [dec('i1_f1', '2026-01-01T00:00:00Z', 'select_existing')],
+    });
+    expect(v.resolvedByCoord.get('i1_f1')!.value).toEqual({ value: 'Cohort' });
+  });
+
   it('conflicts and required gaps need attention; an answer by one person is counted apart', () => {
     const v = deriveConsensusResolution({
       ...baseParams,
@@ -64,7 +72,7 @@ describe('deriveConsensusResolution', () => {
     const v = deriveConsensusResolution({
       ...baseParams,
       requiredCoords: ['i1_f2'],
-      publishedCoords: new Set(['i1_f2']),
+      published: new Map([['i1_f2', { value: 'x' }]]),
     });
     expect(v.requiredGapCount).toBe(0);
   });
@@ -79,14 +87,13 @@ describe('deriveConsensusResolution', () => {
     expect(v).toMatchObject({ conflictCount: 1, requiredGapCount: 0 });
   });
 
-  it('a solo reviewer is never "answered by one person"', () => {
+  it('counts every answer given by one person, whoever else takes part', () => {
     const v = deriveConsensusResolution({
       ...baseParams,
-      participantCount: 1,
-      decisionCountByCoord: new Map([['i1_f1', 1]]),
+      decisionCountByCoord: new Map([['i1_f1', 1], ['i1_f2', 1], ['i1_f3', 2]]),
     });
-    expect(v.statusByCoord.get('i1_f1')).toBe('agreed');
-    expect(v.singleFillerCount).toBe(0);
+    expect(v.statusByCoord.get('i1_f1')).toBe('single_filler');
+    expect(v.singleFillerCount).toBe(2);
   });
 
   it('full agreement is status=agreed and not needs-attention', () => {

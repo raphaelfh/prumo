@@ -33,7 +33,7 @@ import {
 import {Table, TableHead, TableHeader, TableRow} from '@/components/ui/table';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip';
 import {useArticleSelection} from '@/hooks/extraction/useArticleSelection';
-import {NOTHING_DONE, useArticleStatuses} from '@/hooks/hitl/useArticleStatuses';
+import {nothingDone, useArticleStatuses} from '@/hooks/hitl/useArticleStatuses';
 import {useIsNarrow} from '@/hooks/use-mobile';
 import {useListKeyboardShortcuts} from '@/hooks/useListKeyboardShortcuts';
 import type {ReviewKind} from '@/lib/comparison/permissions';
@@ -96,9 +96,9 @@ export function HITLArticleTable({
   // State, not a ref: the row window subscribes to the element once it exists.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
 
-  const read = useArticleStatuses({kind, projectId, templateId, templateSchema, scope});
+  const read = useArticleStatuses({kind, projectId, templateId, templateSchema, scope, canAnswer});
   const articles = read.state === 'ready' ? read.articles : [];
-  const standingOf = read.state === 'ready' ? read.standingOf : () => NOTHING_DONE;
+  const standingOf = read.state === 'ready' ? read.standingOf : () => nothingDone(canAnswer);
 
   const statuses = read.state === 'ready' ? read.statuses : [];
   const fields = filterFields(statuses);
@@ -129,8 +129,7 @@ export function HITLArticleTable({
     isIndeterminate,
     selectedCount,
     toggleArticle,
-    selectAll,
-    selectFiltered,
+    selectVisible,
     deselectAll,
     isSelected,
     hasActiveFilters: rowsAreFiltered,
@@ -154,9 +153,7 @@ export function HITLArticleTable({
     filterPopoverOpen,
     deselectAll,
     selectedCount,
-    hasActiveFilters: activeFiltersCount > 0,
-    selectAll,
-    selectFiltered,
+    selectAll: () => selectVisible(true),
   });
 
   const handleSort = (field: SortField) => {
@@ -221,7 +218,8 @@ export function HITLArticleTable({
             <ListToolbarSearch
               ref={searchInputRef}
               className="w-auto min-w-0 flex-1"
-              placeholder={t('extraction', 'tableSearchPlaceholderShortcut')}
+              placeholder={t('extraction', 'tableSearchPlaceholder')}
+              shortcut={['mod', 'F']}
               value={search}
               onChange={setSearch}
             />
@@ -301,11 +299,7 @@ export function HITLArticleTable({
                             <HITLHeaderCheckbox
                               checked={isAllSelected}
                               indeterminate={isIndeterminate}
-                              onCheckedChange={(checked) => {
-                                if (!checked) deselectAll();
-                                else if (rowsAreFiltered) selectFiltered();
-                                else selectAll();
-                              }}
+                              onCheckedChange={selectVisible}
                               aria-label={selectAllLabel}
                             />
                           </div>

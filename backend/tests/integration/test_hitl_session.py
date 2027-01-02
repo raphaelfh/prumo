@@ -709,7 +709,7 @@ async def test_session_rejects_article_from_another_project(
     by project P_B. The endpoint enforces membership for ``project_id`` but
     never validated that ``article_id`` belongs to that project — letting a
     legitimate manager of one project create instances/runs that reference
-    another project's article. Must surface as a 400.
+    another project's article. It answers as a missing article does.
     """
     profile_id, home_project_id, _home_article_id, home_template, _ = home_project_fixture
 
@@ -732,8 +732,8 @@ async def test_session_rejects_article_from_another_project(
                 "project_template_id": str(home_template),
             },
         )
-        assert res.status_code == 400, res.text
-        assert "article" in _err_message(res.json()).lower()
+        assert res.status_code == 404, res.text
+        assert res.json()["error"]["code"] == "ARTICLE_NOT_IN_PROJECT"
     finally:
         await db_session.execute(
             text("DELETE FROM public.articles WHERE id = :aid"),
@@ -1485,8 +1485,13 @@ async def test_a_removed_duplicate_opens_only_when_it_already_has_work(
     await answer_form(db_session, run)
     only_opened = await db_client.post(_SESSION_URL, json=session(untouched))
     assert only_opened.status_code == 201, only_opened.text
-    for article_id in (worked, untouched):
-        await remove_as_duplicate(db_session, SEED.primary_project, article_id)
+    await remove_as_duplicate(db_session, SEED.primary_project, untouched)
+    # The article that the first was removed for is removed in turn: the review goes on in the last.
+    kept, last = [
+        await make_article(db_session, SEED.primary_project, title) for title in ("kept", "last")
+    ]
+    await remove_as_duplicate(db_session, SEED.primary_project, worked, kept=kept)
+    await remove_as_duplicate(db_session, SEED.primary_project, kept, kept=last)
     await db_session.commit()
 
     resumed = await db_client.post(_SESSION_URL, json=session(worked))
@@ -1502,6 +1507,11 @@ async def test_a_removed_duplicate_opens_only_when_it_already_has_work(
 
     assert resumed.status_code == 200, resumed.text
     assert resumed.json()["data"]["run_id"] == opened.json()["data"]["run_id"]
+    assert resumed.json()["data"]["run_view"]["removed_duplicate"] == {
+        "kept_article_id": str(last),
+        "kept_title": "last",
+        "takes_answers": True,
+    }
     for response in (refused, manual):
         assert response.status_code == 409, response.text
         assert response.json()["error"]["code"] == "ARTICLE_REMOVED_DUPLICATE"
@@ -1525,12 +1535,12 @@ async def test_a_form_open_on_a_removed_duplicate_reads_as_closed_and_cannot_be_
         },
     )
     assert opened.status_code == 201, opened.text
-    assert opened.json()["data"]["run_view"]["article_removed"] is False
+    assert opened.json()["data"]["run_view"]["removed_duplicate"] is None
     run = f"/api/v1/runs/{opened.json()['data']['run_id']}"
     await remove_as_duplicate(db_session, SEED.primary_project, article_id)
 
     view = await db_client.get(f"{run}/view")
-    assert view.json()["data"]["article_removed"] is True
+    assert view.json()["data"]["removed_duplicate"]["takes_answers"] is False
     for door, body in (("ready", {"ready": True}), ("finish-and-publish", {})):
         refused = await db_client.post(f"{run}/{door}", json=body)
         assert refused.status_code == 409, refused.text

@@ -5,6 +5,7 @@
  * Exported functions return `ErrorResult<T>` and never throw or toast.
  */
 import {apiClient} from '@/integrations/api/client';
+import {sendRepeatable} from '@/integrations/api/repeat';
 import {supabase} from '@/integrations/supabase/client';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
 import type {components} from '@/types/api/schema';
@@ -72,7 +73,7 @@ export function fetchInvitations(projectId: string): Promise<ErrorResult<Invitat
 /** Invites an address; one that already has an invitation gets 14 more days. */
 export function invite(projectId: string, body: InvitationDraft): Promise<ErrorResult<Invitation>> {
   return toResult(
-    () => apiClient(`/api/v1/projects/${projectId}/invitations`, {method: 'POST', body}),
+    () => sendRepeatable(`/api/v1/projects/${projectId}/invitations`, {method: 'POST', body}),
     'projectTeamService.invite',
   );
 }
@@ -82,7 +83,7 @@ export function cancelInvitation(
   invitationId: string,
 ): Promise<ErrorResult<Schemas['InvitationCancelledRead']>> {
   return toResult(
-    () => apiClient(`/api/v1/projects/${projectId}/invitations/${invitationId}`, {method: 'DELETE'}),
+    () => sendRepeatable(`/api/v1/projects/${projectId}/invitations/${invitationId}`, {method: 'DELETE'}),
     'projectTeamService.cancelInvitation',
   );
 }
@@ -94,14 +95,14 @@ export function fetchMyInvitations(): Promise<ErrorResult<MyInvitation[]>> {
 
 export function acceptInvitation(id: string): Promise<ErrorResult<Schemas['InvitationAcceptedRead']>> {
   return toResult(
-    () => apiClient(`/api/v1/invitations/${id}/accept`, {method: 'POST'}),
+    () => sendRepeatable(`/api/v1/invitations/${id}/accept`, {method: 'POST'}),
     'projectTeamService.acceptInvitation',
   );
 }
 
 export function declineInvitation(id: string): Promise<ErrorResult<Schemas['InvitationDeclinedRead']>> {
   return toResult(
-    () => apiClient(`/api/v1/invitations/${id}/decline`, {method: 'POST'}),
+    () => sendRepeatable(`/api/v1/invitations/${id}/decline`, {method: 'POST'}),
     'projectTeamService.declineInvitation',
   );
 }

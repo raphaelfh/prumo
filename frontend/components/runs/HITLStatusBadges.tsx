@@ -18,6 +18,7 @@ import { CheckCircle2, CopyX, Lock, RotateCcw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { KeepAllPublished } from "@/components/runs/PublishedBefore";
+import type { RunViewResponse } from "@/hooks/runs/types";
 import { t } from "@/lib/copy";
 
 type HITLBadgeKind = "extraction" | "qa";
@@ -102,8 +103,8 @@ interface HITLPublishedBannerProps {
   reopening: boolean;
   /** Consensus runs and this caller does not settle it: their answers are locked. */
   lockedByConsensus: boolean;
-  /** Removed as a duplicate before anybody worked on it: it takes no answer. */
-  articleRemoved: boolean;
+  removed: RunViewResponse["removed_duplicate"];
+  onGoToArticle: (articleId: string) => void;
 }
 
 /**
@@ -111,7 +112,7 @@ interface HITLPublishedBannerProps {
  * the state means for this person. Published: read-only, with an inline Reopen
  * button for who may (spec 2026-07-02 D4). Reopened: the published values can
  * be kept at once. In consensus: why a reviewer's answers are locked. Removed
- * as a duplicate: why nothing can be typed.
+ * as a duplicate: what becomes of the answers, and where the review goes on.
  */
 export function HITLPublishedBanner({
   kind,
@@ -121,17 +122,28 @@ export function HITLPublishedBanner({
   onReopen,
   reopening,
   lockedByConsensus,
-  articleRemoved,
+  removed,
+  onGoToArticle,
 }: HITLPublishedBannerProps) {
-  if (!finalized && !parentRunId && !lockedByConsensus && !articleRemoved) return null;
+  if (!finalized && !parentRunId && !lockedByConsensus && !removed) return null;
   return (
     <div className="flex flex-wrap items-center gap-2 border-b bg-muted/40 px-4 py-2 text-xs">
       <HITLStatusBadges kind={kind} finalized={finalized} parentRunId={parentRunId} />
-      {articleRemoved && (
-        <p className="flex min-w-0 items-start gap-1.5 text-foreground" data-testid={`${kind}-removed-notice`}>
+      {removed && (
+        <div className="flex min-w-0 items-start gap-1.5 text-foreground" data-testid={`${kind}-removed-notice`}>
           <CopyX className="mt-0.5 h-3 w-3 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-          {t("extraction", "errors_articleRemoved")}
-        </p>
+          <p className="min-w-0">
+            {removed.takes_answers ? t("runs", "removedKeepsAnswers") : t("extraction", "errors_articleRemoved")}{" "}
+            {t("runs", "removedGoOn")}{" "}
+            <button
+              type="button"
+              className="rounded text-left underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
+              onClick={() => onGoToArticle(removed.kept_article_id)}
+            >
+              {removed.kept_title || t("runs", "untitledArticle")}
+            </button>
+          </p>
+        </div>
       )}
       {lockedByConsensus && (
         <p className="flex min-w-0 items-start gap-1.5 text-muted-foreground" data-testid={`${kind}-locked-notice`}>

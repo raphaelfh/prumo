@@ -46,6 +46,7 @@ from app.services.project_template_active_service import (
     ProjectTemplateNotFoundError,
     owned_template,
 )
+from app.services.repeated_create import hold_new_id
 from app.services.template_section_service import SectionNotFoundError, owned_section
 from app.services.value_contract import ValueContractError
 
@@ -107,6 +108,7 @@ class EntryHierarchyService:
         label: str,
         entity_key: str | None,
         user_id: UUID,
+        request_id: UUID | None = None,
     ) -> EntryCreateResponse:
         entry_label = label.strip()
         if not entry_label:
@@ -136,6 +138,14 @@ class EntryHierarchyService:
             parent_instance_id=parent_instance_id,
         )
 
+        # Somebody else's request never has this id, whatever they send.
+        entry_id = await hold_new_id(self.db, request_id, article_id, entity_type_id, user_id)
+        made = await ExtractionInstanceRepository(self.db).get_in_coordinate(
+            entry_id, project_id=project_id, article_id=article_id, template_id=template_id
+        )
+        if made is not None:
+            return EntryCreateResponse(instanceId=made.id, label=made.label)
+
         key_field = await self._key_field(entity_type_id)
         key_value = (entity_key or "").strip()
         if key_field is not None and not key_value:
@@ -164,6 +174,7 @@ class EntryHierarchyService:
         if key_field is not None:
             metadata = stamp(metadata, key_value)
         entry = ExtractionInstance(
+            id=entry_id,
             project_id=project_id,
             article_id=article_id,
             template_id=template_id,

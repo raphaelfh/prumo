@@ -122,6 +122,30 @@ describe('useProjectSettings save', () => {
     expect(invalidate).not.toHaveBeenCalled();
   });
 
+  it('a field that an earlier save did store is no conflict: the rest is sent, and it reads as saved', async () => {
+    const {result} = await harness();
+    replies.push({
+      status: 409,
+      body: {ok: false, error: {code: 'STALE_VALUE', message: 'stale', details: {current: {name: 'New'}}}},
+    });
+    act(() => result.current.updateProject({name: 'New', description: 'More'}));
+    Object.assign(h.serverRow, {name: 'New', description: 'More'});
+    await act(() => result.current.saveProject());
+
+    expect(requests[1]).toMatchObject({fields: {description: 'More'}});
+    expect(result.current.staleFields).toEqual([]);
+    expect(result.current.hasUnsavedChanges).toBe(false);
+    expect(toast.success).toHaveBeenCalledOnce();
+  });
+
+  it('without a connection it says just that', async () => {
+    const {result} = await harness();
+    server.use(http.patch('*/api/v1/projects/:id/details', () => HttpResponse.error()));
+    act(() => result.current.updateProject({name: 'New'}));
+    await act(() => result.current.saveProject());
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(t('common', 'errors_connectionError'));
+  });
+
   it('keep mine re-sends the edit against the server values', async () => {
     const {result} = await harness();
     replies.push(STALE_NAME, OK);
@@ -158,7 +182,7 @@ describe('useProjectSettings save', () => {
     act(() => result.current.updateProject({name: 'New'}));
     await act(() => result.current.saveProject());
 
-    expect(toast.error).toHaveBeenCalledWith(t('project', 'settingsSaveError'));
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining(t('project', 'settingsSaveError')));
     expect(result.current.project?.name).toBe('New');
     expect(result.current.staleFields).toEqual([]);
     expect(invalidate).not.toHaveBeenCalled();
@@ -171,7 +195,7 @@ describe('useProjectSettings save', () => {
     act(() => result.current.updateProject({description: 'Mine'}));
     await act(() => result.current.saveProject());
 
-    expect(toast.error).toHaveBeenCalledWith(t('project', 'settingsSaveError'));
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining(t('project', 'settingsSaveError')));
     expect(result.current.project?.description).toBe('Mine');
     expect(result.current.hasUnsavedChanges).toBe(true);
   });

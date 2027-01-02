@@ -36,6 +36,7 @@ import type {
   ScreeningConfigRead,
   ScreeningDecisionCreate,
   ScreeningRecordRow,
+  ScreeningRecordsRead,
 } from '@/services/screeningService';
 import {quiet} from '@/test/helpers/answerClock';
 import {server} from '@/test/mocks/server';
@@ -122,12 +123,14 @@ export function backend(
   const state = {
     reads: new Map([...listed('a', reads), ...listed('f', texts, {exclusion_reasons: REASONS})]),
     withoutPdf: new Set<string>(),
+    /** Articles with answers in data extraction or quality assessment, said of an included one. */
+    inForms: new Set<string>(),
     decisions: [] as Array<ScreeningDecisionCreate & {id: string}>,
     rulings: [] as Array<ScreeningArbitrationCreate & {id: string}>,
     undone: [] as unknown[],
     /** When the person's own sorted list was learned; the places are the reverse of the starting order. */
     sortedAt: null as string | null,
-    undoable: null as {assignment_id: string; decision_id: string} | null,
+    undoable: null as ScreeningRecordsRead['undoable'],
     /** What the AI decided alone, by assignment id: it stands while the person has no answer. */
     byAi: new Map<string, NonNullable<ScreeningRecordRow['ai_decision']>>(),
     /** What the next writes meet, one each. */
@@ -155,6 +158,7 @@ export function backend(
         ...(prefix === 'a' && state.sortedAt && {my_place: 99 - n}),
         my_decision: read.my_decision?.decision ?? null,
         my_answered_at: read.my_decision?.created_at ?? null,
+        form_answers: status === 'included' && state.inForms.has(`art${n}`),
         ...(prefix === 'f' && {
           phase: 'full_text' as const,
           assignment_id: id,
@@ -212,7 +216,12 @@ export function backend(
       ) return ok(state.reads.get(id));
       state.decisions.push({id, ...body});
       const decision = mine(`new${state.decisions.length}`, body.decision, body.rationale ?? null, reason);
-      state.undoable = {assignment_id: id, decision_id: decision.id};
+      state.undoable = {
+        assignment_id: id,
+        decision_id: decision.id,
+        // The answer before it comes back.
+        leaves_included: body.decision === 'include' && stands?.decision !== 'include' && state.inForms.has(`art${id.slice(1)}`),
+      };
       return ok(
         patch(id, {
           status: 'decided',
@@ -362,6 +371,8 @@ export const answers = () =>
 export const noAnswers = () => expect(screen.queryByRole('group', {name: 'Your answer'})).toBeNull();
 export const live = () => document.querySelector('body > [role="status"]')!;
 export const address = () => screen.getByTestId('address').textContent!.replace('?tab=screening&screeningTab=', '');
+/** The answer bar with its line. */
+export const bar = () => screen.getByRole('group', {name: 'Your answer'}).closest<HTMLElement>('div.border-t')!;
 export const noteField = () => screen.getByLabelText('Note (optional)');
 
 export const CHANGEABLE = {

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { useQASectionNav } from '../useQASectionNav';
 import type { QADomain } from '@/types/qa';
+import { progressOf } from '@/test/helpers/formProgress';
 
 function domain(id: string, label: string, requiredFieldIds: string[]): QADomain {
   return {
@@ -20,7 +21,7 @@ describe('useQASectionNav', () => {
 
     expect(result.current.renderedDomains.map((r) => r.instanceId)).toEqual(['i1']);
     expect(result.current.items).toEqual([
-      expect.objectContaining({ id: 'd1', label: 'Participants', requiredFilled: 1, requiredTotal: 2 }),
+      expect.objectContaining({ id: 'd1', label: 'Participants', progress: progressOf(1, 2) }),
     ]);
   });
 
@@ -38,11 +39,11 @@ describe('useQASectionNav', () => {
     );
 
     expect(result.current.items).toEqual([
-      expect.objectContaining({ id: 'd1', requiredFilled: 0, requiredTotal: 1 }),
-      expect.objectContaining({ id: 'd2', requiredFilled: 0, requiredTotal: 0 }),
+      expect.objectContaining({ id: 'd1', progress: progressOf(0, 1) }),
+      expect.objectContaining({ id: 'd2', progress: progressOf(0, 0) }),
     ]);
     // The form renders these same domains, so none of its rows can stay pending
-    // (a jump target) while the entry reads 0/0.
+    // (a jump target) while the entry has no figure.
     expect(result.current.renderedDomains[1].domain.fields[0].is_required).toBe(false);
     // Scoped by copy: the compare and consensus views read the template's own domains.
     expect(domains[1].fields[0].is_required).toBe(true);

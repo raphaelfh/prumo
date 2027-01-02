@@ -124,7 +124,7 @@ export function useRunValues(args: UseRunValuesArgs) {
   };
 
   // Before the autosave: its report of a dropped answer needs the entry's place.
-  const notice = useRemovedEntryNotice(runDetail);
+  const notice = useRemovedEntryNotice(runDetail, form);
 
   // ---- Decision session: one per (caller, run) ----
   const [session, setSession] = useState({scope});
@@ -322,7 +322,6 @@ export function useRunValues(args: UseRunValuesArgs) {
     runId, stage, values, baseline: form.known, linkByKey, writeValue,
     scopeKey: session, enabled: enabled && !!currentUserId, debounceMs: args.debounceMs,
     retryFailed: canRetry,
-    onDropped: keys => notice.tellDropped(keys.map(key => parseCoordKey(key).instanceId), form.removed),
   });
   // An answer on its way is waited for, one that could not be saved is asked about: every exit does.
   const onItsWay = enabled && !!currentUserId && stage === 'extract' && autosave.hasUnsavedChanges;

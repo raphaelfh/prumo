@@ -35,7 +35,10 @@ vi.mock('@/components/articles/ArticleSidePanel', async () => {
             useImperativeHandle(formRef, () => ({
                 save: async () => {
                     const outcome = await form.save();
-                    if (outcome === 'saved') onComplete();
+                    if (outcome === 'saved') {
+                        onDirtyChange(false);
+                        onComplete();
+                    }
                     return outcome;
                 },
             }));
@@ -102,7 +105,6 @@ function renderShell(overrides: Partial<Parameters<typeof ArticlesSplitShell>[0]
         onViewChange: vi.fn(),
         onSelectArticle,
         onDismiss: vi.fn(),
-        onComplete: vi.fn(),
         onRestore: vi.fn(),
         list: ({onArticleClick}) => (
             <>
@@ -286,14 +288,15 @@ describe('ArticlesSplitShell dirty guard', () => {
     });
 
     it('Save and leave saves, then opens the row that was clicked', async () => {
-        const onComplete = vi.fn();
-        const {onSelectArticle} = renderShell({onComplete});
+        const onDismiss = vi.fn();
+        const {onSelectArticle} = renderShell({onDismiss});
         await userEvent.click(screen.getByRole('button', {name: 'make dirty'}));
         await userEvent.click(screen.getByRole('button', {name: 'row a2'}));
         await userEvent.click(await screen.findByRole('button', {name: 'leaveSave'}));
 
         await waitFor(() => expect(onSelectArticle).toHaveBeenCalledExactlyOnceWith('a2'));
-        expect(onComplete.mock.invocationCallOrder[0]).toBeLessThan(onSelectArticle.mock.invocationCallOrder[0]);
+        // The row is the next address: the one of the article that was left stays in the history.
+        expect(onDismiss).not.toHaveBeenCalled();
         await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     });
 

@@ -58,7 +58,7 @@ function asRole(isManager: boolean) {
 function renderList() {
     render(
         <MemoryRouter>
-            <ArticlesList
+            <ArticlesList removedDuplicateIds={[]}
                 articles={articles}
                 onArticleClick={vi.fn()}
                 projectId="p1"

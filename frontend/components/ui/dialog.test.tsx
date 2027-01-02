@@ -1,5 +1,6 @@
-import type {ReactElement} from 'react';
-import {render, screen} from '@testing-library/react';
+import {useState, type ReactElement} from 'react';
+import {render, screen, waitFor, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {describe, expect, it} from 'vitest';
 
 import {Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from './dialog';
@@ -95,5 +96,66 @@ describe('DialogContent frame', () => {
       </DialogContent>,
     );
     expect(screen.queryByRole('button', {name: 'Close'})).toBeNull();
+  });
+});
+
+describe('typed text and a dialog that closes', () => {
+  function Typing({keepsText, was = ''}: {keepsText?: boolean; was?: string}) {
+    const [shown, setShown] = useState(true);
+    const [text, setText] = useState(was);
+    return (
+      <Dialog open={shown} onOpenChange={setShown}>
+        <DialogContent keepsText={keepsText}>
+          <DialogTitle>New section</DialogTitle>
+          <DialogDescription>D</DialogDescription>
+          <input aria-label="name" value={text} onChange={(event) => setText(event.target.value)} />
+          <input aria-label="find" type="search" />
+        </DialogContent>
+      </Dialog>
+    );
+  }
+  const dialog = () => screen.queryByRole('dialog', {name: 'New section', hidden: true});
+  const question = () => screen.queryByRole('alertdialog', {name: 'Close and lose what you typed?'});
+  // Radix turns the pointer off on the page beneath.
+  const person = userEvent.setup({pointerEventsCheck: 0});
+  const outside = () => person.click(document.body);
+
+  it.each([
+    ['Escape', () => person.keyboard('{Escape}')],
+    ['a click outside', outside],
+  ])('%s asks first, and both answers hold', async (_what, close) => {
+    render(<Typing />);
+    // Radix listens outside from the next tick on.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await person.type(screen.getByLabelText('name'), 'Outcomes');
+    await close();
+    await person.click(within(question()!).getByRole('button', {name: 'Keep editing'}));
+    expect(question()).toBeNull();
+    expect(screen.getByLabelText('name')).toHaveValue('Outcomes');
+
+    await close();
+    await person.click(within(question()!).getByRole('button', {name: 'Close without saving'}));
+    await waitFor(() => expect(dialog()).toBeNull());
+  });
+
+  it('asks nothing when no text was typed, only cleared or searched for', async () => {
+    render(<Typing was="Kept" />);
+    await person.clear(screen.getByLabelText('name'));
+    await person.type(screen.getByLabelText('find'), 'pain');
+    await person.keyboard('{Escape}');
+    expect(question()).toBeNull();
+    expect(dialog()).toBeNull();
+  });
+
+  it('asks nothing where the text is kept, or for the button that says Close', async () => {
+    const {unmount} = render(<Typing keepsText />);
+    await person.type(screen.getByLabelText('name'), 'Outcomes{Escape}');
+    expect(dialog()).toBeNull();
+    unmount();
+    render(<Typing />);
+    await person.type(screen.getByLabelText('name'), 'Outcomes');
+    await person.click(screen.getByRole('button', {name: 'Close'}));
+    expect(question()).toBeNull();
+    expect(dialog()).toBeNull();
   });
 });

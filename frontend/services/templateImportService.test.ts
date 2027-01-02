@@ -90,7 +90,7 @@ describe('templateImportService (portable)', () => {
       '/api/v1/projects/p1/templates',
       expect.objectContaining({
         method: 'POST',
-        body: {name: 'My template', description: 'why'},
+        body: {name: 'My template', description: 'why', request_id: expect.any(String)},
       }),
     );
     expect(result.ok && result.data).toEqual({templateId: 'blank', entityTypesAdded: 1, fieldsAdded: 0});
@@ -105,7 +105,7 @@ describe('templateImportService (portable)', () => {
     await createCustomTemplate('p1', {name: 'No description'});
     expect(mockedApi).toHaveBeenCalledWith(
       '/api/v1/projects/p1/templates',
-      expect.objectContaining({body: {name: 'No description'}}),
+      expect.objectContaining({body: {name: 'No description', request_id: expect.any(String)}}),
     );
   });
 

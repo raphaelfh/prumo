@@ -192,6 +192,44 @@ describe('OverviewCards protocol, references and review stages', () => {
     expect(within(card('Quality assessment')).getByText('12 included articles')).toBeInTheDocument();
   });
 
+  it('counts what was selected outside prumo apart, and only when there is some', () => {
+    const LINE = 'Selected outside prumo, counted apart: 1 of 2 published';
+    const {unmount} = renderCards({extraction: {active_templates: 1, in_scope: 12, published: 4, external_in_scope: 2, external_published: 1}});
+    expect(within(card('Data extraction')).getByText('4 of 12 published')).toBeInTheDocument();
+    expect(within(card('Data extraction')).getByText(LINE)).toBeInTheDocument();
+    unmount();
+
+    const only = renderCards({extraction: {active_templates: 1, in_scope: 0, published: 0, external_in_scope: 2, external_published: 1}});
+    expect(within(card('Data extraction')).getByText('No included articles yet')).toBeInTheDocument();
+    expect(within(card('Data extraction')).getByText(LINE)).toBeInTheDocument();
+    only.unmount();
+
+    renderCards();
+    expect(screen.queryByText(/counted apart/)).toBeNull();
+  });
+
+  it('says how many published assessments lack an answer, and when no tool fits', () => {
+    const {unmount} = renderCards({quality: {active_templates: 1, in_scope: 12, published: 3, incomplete: 1}});
+    expect(within(card('Quality assessment')).getByText('3 of 12 published')).toBeInTheDocument();
+    expect(within(card('Quality assessment')).getByText('1 has required questions without an answer')).toBeInTheDocument();
+    unmount();
+
+    // With or without included articles, those from outside are in the count.
+    for (const in_scope of [12, 0]) {
+      const {unmount: gone} = renderCards({
+        quality: {active_templates: 1, in_scope, published: 0, external_in_scope: 2, external_published: 2, incomplete: 2},
+      });
+      const text = card('Quality assessment').textContent ?? '';
+      expect(text).toMatch(/counted apart: 2 of 2 published.*2 have required questions without an answer/);
+      gone();
+    }
+
+    renderCards({quality_tool_fits: false});
+    expect(
+      within(card('Quality assessment')).getByText('prumo has no tool for your type of review. This step is optional.'),
+    ).toBeInTheDocument();
+  });
+
   it('says when there is no extraction form', () => {
     renderCards({extraction: {active_templates: 0, in_scope: 3, published: 0}});
 
@@ -259,18 +297,18 @@ describe('OverviewCards what you answered', () => {
     },
   });
 
-  it('leads with it when nothing is left, and says that the answers wait for a second person', () => {
+  it('leads with it when nothing is left, and says that second answers are pending', () => {
     renderCards(answered(55, 0));
 
     expect(within(mine()).getByText('You answered 55')).toHaveClass('text-xl');
-    expect(within(mine()).getByText('Waiting for a second person')).toBeInTheDocument();
+    expect(within(mine()).getByText('Second answers pending')).toBeInTheDocument();
     expect(within(mine()).queryByText('Nothing to screen')).toBeNull();
   });
 
   it('does not say so once as many records are decided', () => {
     renderCards(answered(55, 55));
 
-    expect(within(mine()).queryByText('Waiting for a second person')).toBeNull();
+    expect(within(mine()).queryByText('Second answers pending')).toBeNull();
   });
 
   it('is a second line while some are left', () => {

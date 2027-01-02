@@ -89,6 +89,8 @@ function rowOf(row: ScreeningRecordRow, read: ScreeningAssignmentRead): Screenin
     outcome_exclusion_reason: read.outcome?.exclusion_reason ?? null,
     outcome_kind: read.outcome?.kind ?? null,
     ai_decision: aiDecisionOf(row, read),
+    // Only of an included article; of one included just now the list says it once it is read again.
+    form_answers: status === 'included' && row.form_answers,
     held_as_duplicate: status === 'to_screen' && row.held_as_duplicate,
     second_look: status === 'conflict' ? row.second_look : null,
   };

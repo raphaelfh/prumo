@@ -206,6 +206,8 @@ function eligibilityLines(facts: MethodsFacts, screeningBeganAt: string | null):
 
 function retrievalLines(facts: MethodsFacts): string[] {
   const n = facts.reports_not_retrieved;
+  // Full text is on and no report got there yet: nothing was sought, so nothing was retrieved.
+  if (n !== null && facts.counts.sought_for_retrieval === 0) return [];
   const line =
     n === null
       ? t('reporting', 'mRetrievalUnrecorded')
@@ -216,7 +218,7 @@ function retrievalLines(facts: MethodsFacts): string[] {
 }
 
 function externalLines(facts: MethodsFacts): string[] {
-  if (facts.external_groups.length === 0) return [];
+  if (!facts.counts.selected_outside) return [];
   const list = facts.external_groups
     .map((g) =>
       fill(t('reporting', 'mExternalGroup'), {
@@ -226,7 +228,7 @@ function externalLines(facts: MethodsFacts): string[] {
       }),
     )
     .join('; ');
-  const n = facts.counts.externally_selected;
+  const {selected_outside: n = 0} = facts.counts;
   return [fill(t('reporting', n === 1 ? 'mExternalOne' : 'mExternal'), {n, list})];
 }
 

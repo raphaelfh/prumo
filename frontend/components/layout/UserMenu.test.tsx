@@ -80,6 +80,12 @@ describe('UserMenu', () => {
     await waitFor(() => expect(screen.getByRole('button', {name: /Raphael/i})).toHaveFocus());
   });
 
+  it('opens the profile of the person in Settings', async () => {
+    const user = await openMenu();
+    await user.click(screen.getByRole('menuitem', {name: 'Profile'}));
+    expect(screen.getByTestId('url')).toHaveTextContent('/settings?tab=profile');
+  });
+
   it('goes to the About section to cite or contribute', async () => {
     const user = await openMenu();
 

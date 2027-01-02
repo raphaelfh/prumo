@@ -18,6 +18,7 @@
  */
 
 import {ApiError, apiClient} from '@/integrations/api/client';
+import {createOnce} from '@/integrations/api/repeat';
 import type {ErrorResult} from '@/lib/error-utils';
 import {toResult} from '@/lib/error-utils';
 import {rethrowTemplateRefusal} from '@/services/templateRefusals';
@@ -460,21 +461,21 @@ export async function createSection(
     // Returns the created row rather than discarding it: undoing a
     // section delete replays the subtree, and every child section and
     // field has to be created against the NEW id (B-9d part 2).
-    return await apiClient<SectionRead>(
+    // The name is made from the label and the list, which may show the first try by now.
+    const {name, ...same} = params;
+    return await createOnce<SectionRead>({section: same}, (requestId) => [
       `/api/v1/projects/${params.projectId}/templates/${params.templateId}/sections`,
       {
-        method: 'POST',
-        body: {
-          name: params.name,
-          label: params.label,
-          description: params.description || null,
-          cardinality: params.cardinality,
-          parent_entity_type_id: params.parentEntityTypeId ?? null,
-          entry_label: params.entryLabel ?? null,
-          is_required: params.isRequired,
-        },
+        name,
+        label: params.label,
+        description: params.description || null,
+        cardinality: params.cardinality,
+        parent_entity_type_id: params.parentEntityTypeId ?? null,
+        entry_label: params.entryLabel ?? null,
+        is_required: params.isRequired,
+        request_id: requestId,
       },
-    ).catch(rethrowTemplateRefusal);
+    ]).catch(rethrowTemplateRefusal);
   }, 'createSection');
 }
 

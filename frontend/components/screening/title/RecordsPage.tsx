@@ -71,6 +71,7 @@ import {forgetSearch, leftSearch, listKey, rememberSearch} from './listMemory';
 import {lastAnswered} from './RecordFrame';
 import {useOpenRecord} from './RecordRows';
 import {RecordsTable} from './RecordsTable';
+import {useLeavesIncluded} from './useLeavesIncluded';
 import {HeldCopies, SecondAnswers} from './Waiting';
 
 /** While a colleague's answer is awaited. */
@@ -294,7 +295,6 @@ function Page({
     selectedCount: checkedIds.size,
     deselectAll: uncheck,
     selectAll: selectShown,
-    selectFiltered: selectShown,
   });
   useKeyboardShortcuts({
     enabled: true,
@@ -314,6 +314,7 @@ function Page({
     }
   };
 
+  const last = viewer ? null : lastAnswered({rows, undoable}, state);
   const openRow = useOpenRecord(projectId, phase);
   const open = (row: ScreeningRecordRow) => {
     rememberSearch(memory, search);
@@ -325,9 +326,12 @@ function Page({
     if (row) open(row);
     else go(phase, {article: articleId});
   };
+  const {ask: askToLeave, question: leaveQuestion} = useLeavesIncluded(state);
   const undo = () =>
-    void queue.undo().then((undone) => {
-      if (undone && mounted.current) openQueue();
+    void askToLeave(rows.find((row) => row.article_id === last?.articleId), 'undo', () => {
+      void queue.undo().then((undone) => {
+        if (undone && mounted.current) openQueue();
+      });
     });
 
   const step = nothingLeft ? nextStep(phase, {...counts, duplicates: config.can_manage ? held.length : 0}) : null;
@@ -361,7 +365,6 @@ function Page({
     });
   } else if (nothingLeft) title = t('screeningHome', isDone ? 'youAreDone' : 'noneLeft');
 
-  const last = viewer ? null : lastAnswered({rows, undoable}, state.given);
   const hasCriteria = inclusion.length + config.exclusion_reasons.length > 0;
 
   const lines = (
@@ -381,6 +384,7 @@ function Page({
           wrap
           record={last.name}
           answer={last.answer}
+          settled={last.settled}
           reason={isFullText ? last.reason : undefined}
           onLookAgain={() => openArticle(last.articleId)}
           onUndo={last.undo ? undo : undefined}
@@ -468,7 +472,7 @@ function Page({
         isChosen={asked === show}
         rows={shown}
         headings={headings ?? undefined}
-        checks={{ids: checkedIds, onChange: setCheckedIds}}
+        checks={{ids: checkedIds, onChange: setCheckedIds, canCompare: config.can_manage}}
         onOpen={open}
       />
     );
@@ -549,6 +553,7 @@ function Page({
       }
     >
       {body}
+      {leaveQuestion}
     </ListFrame>
   );
 }

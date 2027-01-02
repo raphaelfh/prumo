@@ -9,7 +9,7 @@ create lands a row (201) and a foreign-project URL 404s (BOLA).
 
 from __future__ import annotations
 
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient
@@ -197,3 +197,31 @@ async def test_patch_reads_legacy_options_canonical(
         {"value": "Yes", "label": "Yes"},
         {"value": "No", "label": "No"},
     ]
+
+
+@pytest.mark.asyncio
+async def test_a_create_sent_again_finds_what_the_first_one_made(
+    db_session: AsyncSession, db_client: AsyncClient, auth_as_profile: UUID
+) -> None:
+    """The client repeats a create whose answer was lost, with the same ``request_id``."""
+    project_id = SEED.secondary_project
+    await clean_project_clones(db_session, project_id)
+    clone = await clone_charms(db_session, project_id, auth_as_profile)
+    et_id = await first_entity_type_id(db_session, clone.project_template_id)
+    url = f"/api/v1/projects/{project_id}/templates/{clone.project_template_id}"
+    field = {"entity_type_id": str(et_id), "name": "again", "label": "Again", "field_type": "text"}
+    section = {"name": "again", "label": "Again", "cardinality": "one"}
+
+    for path, body in (("fields", field), ("sections", section)):
+        request = str(uuid4())
+        # The name made from the label differs once the list shows the first one.
+        sent = [{**body, "request_id": request}, {**body, "name": "again_2", "request_id": request}]
+        answers = [await db_client.post(f"{url}/{path}", json=each) for each in sent]
+        assert [answer.status_code for answer in answers] == [201, 201], answers[1].text
+        first, second = (answer.json()["data"] for answer in answers)
+        assert second == first
+        assert first["name"] == "again"
+        # Another request is another thing.
+        other = {**body, "name": "again_3", "request_id": str(uuid4())}
+        third = await db_client.post(f"{url}/{path}", json=other)
+        assert third.json()["data"]["id"] != first["id"]

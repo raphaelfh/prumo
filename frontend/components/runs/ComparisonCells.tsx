@@ -97,7 +97,7 @@ export function FieldLabelCell({
 
 /** One answer (or the published one), or the quiet dash when there is none. */
 export function Answer({ value, field }: { value: unknown; field: ComparisonField }) {
-  return <>{answerText(value, field) ?? t('shared', 'compareNoValue')}</>;
+  return <span className="whitespace-pre-wrap">{answerText(value, field) ?? t('shared', 'compareNoValue')}</span>;
 }
 
 /** What one reviewer answered; a refused AI answer is said in words. */

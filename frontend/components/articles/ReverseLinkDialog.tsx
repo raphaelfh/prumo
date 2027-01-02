@@ -5,6 +5,7 @@
 import {
   AlertDialog,
   AlertDialogAction,
+  AlertDialogBody,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -37,9 +38,11 @@ export function ReverseLinkDialog({projectId, studyId, articleId, title, onOpenC
           <AlertDialogDescription>{t('studies', 'reverseBody')}</AlertDialogDescription>
         </AlertDialogHeader>
         {reverse.isError && (
-          <p role="alert" className="text-[13px] text-destructive">
-            {t('studies', 'errorReverse')}
-          </p>
+          <AlertDialogBody>
+            <p role="alert" className="text-[13px] text-destructive">
+              {t('studies', 'errorReverse')}
+            </p>
+          </AlertDialogBody>
         )}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={reverse.isPending}>{t('studies', 'cancel')}</AlertDialogCancel>

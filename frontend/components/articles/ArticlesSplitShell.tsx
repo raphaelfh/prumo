@@ -54,7 +54,6 @@ export interface ArticlesSplitShellProps {
   onViewChange: (view: ArticleSidePanelView) => void;
   onSelectArticle: (id: string) => void;
   onDismiss: () => void;
-  onComplete: () => void;
   /** Writes this selection in the URL, in place of the one there. */
   onRestore: (selection: ArticleSelection) => void;
 }
@@ -68,7 +67,6 @@ export function ArticlesSplitShell({
   onViewChange,
   onSelectArticle,
   onDismiss,
-  onComplete,
   onRestore,
 }: ArticlesSplitShellProps) {
   const active = useViewActive();
@@ -84,8 +82,12 @@ export function ArticlesSplitShell({
   const {pathname} = useLocation();
   const {role} = useProjectMemberRole(projectId);
 
+  /** The person leaves once the save is through: that exit writes the next address, not the form that closes. */
+  const leaving = useRef(false);
   const save = async (): Promise<SaveOutcome> => {
+    leaving.current = true;
     const outcome = (await formRef.current?.save()) ?? 'saved';
+    leaving.current = false;
     // What stands in the way is in the form: bring it back from under Sources or another side of the article.
     if (outcome !== 'saved' && held && (!active || held.view !== 'details')) onRestore({...held, view: 'details'});
     return outcome;
@@ -145,11 +147,10 @@ export function ArticlesSplitShell({
   };
   // The form closes itself. A save outlives the render that sent it, and may end under Sources: it goes to
   // the latest handler, which writes the address of now. There the URL is not looked at, so the form goes here too.
-  const closeForm = (how: 'dismiss' | 'complete') => {
+  const closeForm = () => {
     setDirty(false);
     if (!active) setHeld(null);
-    if (how === 'complete') onComplete();
-    else onDismiss();
+    onDismiss();
   };
   const latestCloseForm = useRef(closeForm);
   useEffect(() => {
@@ -184,8 +185,10 @@ export function ArticlesSplitShell({
       articleId={held.articleId ?? undefined}
       view={held.view}
       onViewChange={onViewChange}
-      onDismiss={() => latestCloseForm.current('dismiss')}
-      onComplete={() => latestCloseForm.current('complete')}
+      onDismiss={() => ask(() => latestCloseForm.current())}
+      onComplete={() => {
+        if (!leaving.current) latestCloseForm.current();
+      }}
       dirty={dirty}
       onDirtyChange={setDirty}
       formRef={formRef}

@@ -34,7 +34,6 @@ const title = () => screen.findByLabelText('Title');
 const editTitle = async (text = 'A new title') => fireEvent.change(await title(), {target: {value: text}});
 const findTerm = () => screen.findByRole('textbox', {name: 'Add a term'});
 const back = () => act(async () => window.history.back());
-const forward = () => act(async () => window.history.forward());
 const address = () => window.location.pathname + window.location.search;
 const noQuestion = () => {
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -233,46 +232,24 @@ describe('the Search view, hidden', () => {
     await press('Start over');
     await screen.findByRole('alertdialog', {name: 'Start over?'});
   }
-  /** From the document to Search, where a dialog is opened, and the browser's Back. */
-  async function backOver(openDialog: () => Promise<void>) {
-    const served = open({path: DOCUMENT_PATH});
+
+  it.each([
+    ['the limit dialog, which asks about its text', openLimit, () => press('Close without saving')],
+    ['the Start over dialog', openStartOver, async () => undefined],
+  ])('Back closes %s and stays; the next one shows the document', async (_, openDialog, settle) => {
+    const {api} = open({path: DOCUMENT_PATH});
     await title();
     await press('Strategy view');
     await findTerm();
     await openDialog();
     await back();
-    expect(await title()).toBeVisible();
+    await settle();
     await waitFor(noQuestion);
-    return served;
-  }
-
-  it.each([
-    ['the limit dialog', openLimit],
-    ['the Start over dialog', openStartOver],
-  ])('Back over %s shows the document alone', async (_, openDialog) => {
-    await backOver(openDialog);
-    expect(address()).toBe(DOCUMENT_PATH);
-  });
-
-  it('coming back finds the limit as it was written, and leaving from the document asks about it', async () => {
-    await backOver(openLimit);
-    await forward();
-    const dialog = within(await screen.findByRole('dialog', {name: 'Publication type'}));
-    expect(dialog.getByRole('checkbox', {name: 'Review'})).toBeChecked();
-    expect(dialog.getByRole('textbox', {name: 'Reason'})).toHaveValue('Only');
-    await back();
-    await waitFor(noQuestion);
-    await press('Go to another project');
-    expect(await screen.findByRole('alertdialog', {name: 'Leave without saving?'})).toBeInTheDocument();
-  });
-
-  it('coming back finds Start over still asking, and nothing was started over', async () => {
-    const {api} = await backOver(openStartOver);
-    await forward();
-    const dialog = await screen.findByRole('alertdialog', {name: 'Start over?'});
-    await userEvent.click(within(dialog).getByRole('button', {name: 'Cancel'}));
-    await waitFor(() => expect(screen.getByRole('button', {name: 'Start over'})).toHaveFocus());
+    await waitFor(() => expect(address()).not.toBe(DOCUMENT_PATH));
     expect(screen.getByText('asthma', {selector: 'li > span'})).toBeInTheDocument();
+    await back();
+    expect(await title()).toBeVisible();
+    await waitFor(() => expect(address()).toBe(DOCUMENT_PATH));
     expect(api.puts).toHaveLength(0);
   });
 });

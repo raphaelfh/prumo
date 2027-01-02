@@ -8,6 +8,7 @@ import {AuthProvider} from "./contexts/AuthContext";
 import {ProjectProvider} from "./contexts/ProjectContext";
 import {SidebarProvider} from "./contexts/SidebarContext";
 import {ThemeProvider} from "./contexts/ThemeContext";
+import {SignInAgain} from "./components/auth/SignInAgain";
 import {ProtectedRoute} from "./components/ProtectedRoute";
 import {ErrorBoundary} from "./components/ErrorBoundary";
 import {AppShell} from "./components/layout/AppShell";
@@ -74,6 +75,7 @@ const App = () => {
                   <Suspense fallback={<PageLoader />}>
                     <GlobalShortcuts>
                     <LeaveGuardDialog />
+                    <SignInAgain />
                     <EngineProblemDialog />
                     <SidebarProvider>
                     <Routes>

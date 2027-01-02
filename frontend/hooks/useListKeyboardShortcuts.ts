@@ -9,9 +9,8 @@ export interface UseListKeyboardShortcutsOptions {
     filterPopoverOpen: boolean;
     deselectAll?: () => void;
     selectedCount?: number;
-    hasActiveFilters?: boolean;
+    /** Select every row the list shows. */
     selectAll?: () => void;
-    selectFiltered?: () => void;
 }
 
 /**
@@ -26,9 +25,7 @@ export function useListKeyboardShortcuts({
                                              filterPopoverOpen,
                                              deselectAll,
                                              selectedCount = 0,
-                                             hasActiveFilters = false,
                                              selectAll,
-                                             selectFiltered,
                                          }: UseListKeyboardShortcutsOptions) {
     const active = useViewActive();
     useEffect(() => {
@@ -79,15 +76,10 @@ export function useListKeyboardShortcuts({
                 (e.metaKey || e.ctrlKey) &&
                 e.key === 'a' &&
                 !inInput &&
-                selectAll &&
-                selectFiltered
+                selectAll
             ) {
                 e.preventDefault();
-                if (hasActiveFilters) {
-                    selectFiltered();
-                } else {
-                    selectAll();
-                }
+                selectAll();
                 return;
             }
         };
@@ -100,8 +92,6 @@ export function useListKeyboardShortcuts({
         filterPopoverOpen,
         deselectAll,
         selectedCount,
-        hasActiveFilters,
         selectAll,
-        selectFiltered,
     ]);
 }

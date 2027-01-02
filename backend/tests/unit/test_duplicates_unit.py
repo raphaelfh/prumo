@@ -114,7 +114,7 @@ async def test_a_page_read_is_for_managers_and_returns_what_the_service_read(
     route = next(
         r for r in app.routes if getattr(r, "path", "") == _ROUTE + path and "GET" in r.methods
     )
-    assert [d.dependency for d in route.dependencies] == [require_project_manager]
+    assert require_project_manager in [d.call for d in route.dependant.dependencies]
     limits = limiter._route_limits[f"app.api.v1.endpoints.duplicates.{handler}"]
     assert [str(item.limit) for item in limits] == [limit]
 

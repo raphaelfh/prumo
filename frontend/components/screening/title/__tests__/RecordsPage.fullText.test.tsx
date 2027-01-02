@@ -131,7 +131,7 @@ describe('RecordsPage at full text', () => {
       cfg: config({...FULL, full_text_reviewer_count: 2}),
     });
     expect(await heading('You are done')).toBeInTheDocument();
-    expect(await screen.findByText('Ana has 2 left.')).toBeInTheDocument();
+    expect(await screen.findByText(/^2 wait until the answers of Ana count\./)).toBeInTheDocument();
   });
 
   it('nothing left here, but at title and abstract: it leads there', async () => {
@@ -153,7 +153,7 @@ describe('RecordsPage at full text', () => {
 
   it('the last record has its reason', async () => {
     const last = excluded(1);
-    openFull([last, report()], {}, {undoable: {assignment_id: last.assignment_id!, decision_id: 'd1'}});
+    openFull([last, report()], {}, {undoable: {assignment_id: last.assignment_id!, decision_id: 'd1', leaves_included: false}});
     const undo = await screen.findByRole('button', {name: 'Undo'});
     expect(undo.parentElement!.parentElement).toHaveTextContent(/Barros 2022\..*Exclude, *Animal study/);
   });

@@ -78,6 +78,7 @@ async def test_a_manager_of_a_new_project_is_sent_to_import_then_to_eligibility(
         "removed_duplicates": 0,
         "unique": 0,
         "duplicate_groups": 0,
+        "checking_duplicates": False,
     }
     assert empty["next_action"] == {
         "label_key": "import_references",
@@ -129,12 +130,13 @@ async def test_response_shape_is_pinned(db_session: AsyncSession) -> None:
 
     assert set(data) == {
         "can_manage", "can_review", "can_arbitrate", "protocol", "references", "screening",
-        "full_text", "extraction", "quality", "next_action",
+        "full_text", "extraction", "quality", "quality_tool_fits", "next_action",
     }  # fmt: skip
     assert set(data["protocol"]) == {
         "inclusion_criteria", "exclusion_reasons", "needed_missing", "needed_total",
         "to_register",
         "question_written",
+        "review_type",
     }  # fmt: skip
     assert set(data["screening"]) == {"configured", "title_abstract"}
     assert set(data["screening"]["title_abstract"]) == {"team", "personal"}
@@ -149,7 +151,14 @@ async def test_response_shape_is_pinned(db_session: AsyncSession) -> None:
         "answered_by_you",
     }
     assert set(data["full_text"]) == {"enabled", "missing_pdfs", "progress"}
-    assert set(data["extraction"]) == {"active_templates", "in_scope", "published"}
+    assert set(data["extraction"]) == {
+        "active_templates",
+        "in_scope",
+        "published",
+        "external_in_scope",
+        "external_published",
+        "incomplete",
+    }
 
 
 async def test_a_viewer_reads_cards_without_personal_work(db_session: AsyncSession) -> None:

@@ -2,7 +2,7 @@
  * Paging to the next article must not paint the PREVIOUS run's form (2026-09-05).
  *
  * The extraction screen stays mounted across an article change (the [ / ] pager
- * only swaps the `:articleId` route param). `useExtractionSession` keeps the
+ * only swaps the `:articleId` route param). `useRunSession` keeps the
  * previous article's `session` until the new `POST /api/v1/hitl/sessions`
  * resolves, so in the window where the page bootstrap has already settled but
  * the session open has not, `activeRunId` / `runDetail` — and therefore the
@@ -190,7 +190,7 @@ describe("ExtractionFullScreen — paging to the next article", () => {
   });
 
   it("surfaces the run error — not the previous run's form — when the new article's session open FAILS", async () => {
-    // The failure ordering. `useExtractionSession` sets loading=false and
+    // The failure ordering. `useRunSession` sets loading=false and
     // error=<msg> but, before this fix, kept the PREVIOUS article's `session`.
     // `activeRunId` therefore still pointed at run-a1, whose RunView is still
     // in the TanStack cache, so the page rendered a1's form under a2's header

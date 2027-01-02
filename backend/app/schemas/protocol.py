@@ -137,12 +137,17 @@ class ProtocolFieldsWrite(BaseModel):
 
 
 class ProtocolNeed(BaseModel):
-    """One field the protocol needs, and whether it still falls short."""
+    """One field the protocol needs, or one with a blank to fill, and whether it falls short."""
 
     key: str
     section: ProtocolSection
-    minimum: int = Field(description="Non-blank items the field needs: 1 for a text.")
-    missing: bool
+    minimum: int = Field(
+        description="Non-blank items the field needs: 1 for a text, 0 for a field that is listed only "
+        "because a starting text in it still has a [blank]."
+    )
+    missing: bool = Field(
+        description="Too few items, or a [blank] of a starting text is still in the field."
+    )
 
 
 class ProtocolRead(BaseModel):

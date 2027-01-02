@@ -2,14 +2,15 @@
  * The docked article panel in the Articles tab.
  *
  * Shows EITHER the article's document (PDF or the markdown reader — the
- * viewer owns that switch) OR its edit fields. Owns only the strip and the
- * switch; both bodies are the components the run screens and the old editor
- * sheet already use, unchanged.
+ * viewer owns that switch) OR its fields: a form for whoever may change them,
+ * plain text for everybody else. Owns only the strip and the switch.
  */
 import {useId, useState, type Ref} from 'react';
 
 import {ArticleForm, type ArticleFormHandle} from '@/components/articles/ArticleForm';
+import {ArticleDetails} from '@/components/articles/ArticleDetails';
 import {ArticleDocumentsBody} from '@/components/articles/ArticleDocumentsBody';
+import {ArticleFormLoadingState} from '@/components/articles/ArticleFormHeader';
 import {ArticleViewButton} from '@/components/articles/ArticleViewButton';
 import {RelatedPublicationsPanel} from '@/components/articles/RelatedPublicationsPanel';
 import {RunPdfContent} from '@/components/runs/RunPdfContent';
@@ -50,8 +51,9 @@ export function ArticleSidePanel({
   // and destroy its staged files), so the form hands it to us directly.
   const [createdId, setCreatedId] = useState<string | null>(null);
   const documentHintId = useId();
-  // Attaching needs a reviewer-capable role: hidden for a viewer and while it loads.
-  const {role} = useProjectMemberRole(projectId);
+  // Changing an article or its files needs a reviewer-capable role; everybody else reads it.
+  const {role, loading} = useProjectMemberRole(projectId);
+  const canEdit = canEditArticles(role);
 
   const effectiveArticleId = articleId ?? createdId ?? undefined;
   const documentAvailable = Boolean(effectiveArticleId);
@@ -103,7 +105,7 @@ export function ArticleSidePanel({
       </div>
 
       <div className="min-h-0 flex-1">
-        {(effectiveView === 'details' || dirty) && (
+        {canEdit && (effectiveView === 'details' || dirty) && (
           <div hidden={effectiveView !== 'details'} className="h-full">
             <ArticleForm
               key={mode === 'add' ? 'add' : articleId}
@@ -118,11 +120,20 @@ export function ArticleSidePanel({
             />
           </div>
         )}
+        {!canEdit && effectiveView === 'details' && (
+          loading ? (
+            <ArticleFormLoadingState />
+          ) : articleId ? (
+            <ArticleDetails key={articleId} articleId={articleId} />
+          ) : (
+            <p className="p-4 text-[13px] text-muted-foreground">{t('articles', 'viewerCannotAdd')}</p>
+          )
+        )}
         {effectiveView === 'related' && (
           <RelatedPublicationsPanel projectId={projectId} articleId={effectiveArticleId as string} />
         )}
         {effectiveView === 'document' && (
-          <ArticleDocumentsBody projectId={projectId} articleId={effectiveArticleId as string} canAttach={canEditArticles(role)}>
+          <ArticleDocumentsBody projectId={projectId} articleId={effectiveArticleId as string} canAttach={canEdit}>
             {() => <RunPdfContent articleId={effectiveArticleId as string} projectId={projectId}/>}
           </ArticleDocumentsBody>
         )}

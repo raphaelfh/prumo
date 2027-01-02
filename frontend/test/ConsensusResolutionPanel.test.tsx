@@ -55,25 +55,31 @@ const instances = [{ id: 'inst-1', entity_type_id: 'et1' }];
 
 const resolution = deriveConsensusResolution({
   consensusDecisions: [],
-  publishedCoords: new Set(),
+  published: new Map(),
   divergentCoords: summary.divergentCoords,
   decisionCountByCoord: new Map([['inst-1_field-1', 2]]),
-  participantCount: 2,
   requiredCoords: [],
 });
 
-const baseProps = {
+const consensus = {
   resolution,
+  resolving: false,
+  dropped: { before: {}, coords: [], leftEmptyBy: new Map(), shown: 0 },
+  drafts: { open: {}, typed: [], start: vi.fn(), change: vi.fn(), close: vi.fn(), clear: vi.fn() },
+  onSelectExisting: vi.fn(),
+  onManualOverride: vi.fn(),
+};
+
+const baseProps = {
+  consensus,
+  refused: {},
   summary,
   entityTypes,
   instances,
   formValues: {},
   reviewerLabelById: { 'user-a': 'Alice', 'user-b': 'Bob' },
   reviewerAvatarById: { 'user-a': null, 'user-b': null },
-  isResolving: false,
   peersRevealed: true,
-  onSelectExisting: vi.fn(),
-  onManualOverride: vi.fn(),
 };
 
 describe('ConsensusResolutionPanel', () => {
@@ -82,17 +88,13 @@ describe('ConsensusResolutionPanel', () => {
     render(
       <ConsensusResolutionPanel
         {...baseProps}
-        onSelectExisting={onSelectExisting}
+        consensus={{ ...consensus, onSelectExisting }}
         canResolve
       />,
     );
     expect(screen.getByTestId('consensus-filters')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('consensus-accept-dec-a'));
-    expect(onSelectExisting).toHaveBeenCalledWith({
-      instanceId: 'inst-1',
-      fieldId: 'field-1',
-      decisionId: 'dec-a',
-    });
+    expect(onSelectExisting).toHaveBeenCalledWith({ instanceId: 'inst-1', fieldId: 'field-1' }, null, 'dec-a');
   });
 
   it('canResolve=false falls back to the read-only compare (no filters)', () => {
@@ -105,6 +107,14 @@ describe('ConsensusResolutionPanel', () => {
     expect(screen.queryByTestId('consensus-filters')).not.toBeInTheDocument();
     // Read-only compare surface is present.
     expect(screen.getByText('youLabel')).toBeInTheDocument();
+  });
+
+  it('beside the stored answer, a refused one reads as not saved', () => {
+    render(<ConsensusResolutionPanel {...baseProps} canResolve={false}
+      formValues={{ 'inst-1_field-1': 'Yes' }} refused={{ 'inst-1_field-1': 'Maybe' }} />);
+    const mine = screen.getAllByRole('cell')[0];
+    expect(mine).toHaveTextContent('Yes');
+    expect(mine).toHaveTextContent('answerRefused');
   });
 
   it('forwards the aiTrace context into the resolve table (per-cell icon on linked cells)', () => {

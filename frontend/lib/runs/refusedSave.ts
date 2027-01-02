@@ -7,7 +7,7 @@ export const isEntryRemoved = (error: unknown): boolean =>
   error instanceof ApiError && error.code === 'ENTRY_REMOVED';
 
 /** The article was removed as a duplicate before any work on it was stored: it takes none (the run view's
- * `article_removed` says the same, and closes the form). */
+ * `removed_duplicate` says the same, and closes the form). */
 export const isArticleRemoved = (error: unknown): boolean =>
   error instanceof ApiError && error.code === 'ARTICLE_REMOVED_DUPLICATE';
 
@@ -19,6 +19,13 @@ export const isFinalRefusal = (error: unknown): boolean =>
 
 /** What `ensure_project_reviewer` answers a member who may only read. The refusal has no code of its own. */
 const VIEWER_REFUSAL = 'Reviewer role required';
+
+/** Why a step was refused, for a page that reads the article again: the role the person has now (403), or the
+ * server's own reason. */
+export const refusedStepText = (error: unknown, fallback: string): string =>
+  error instanceof ApiError && error.status === 403
+    ? t('runs', 'stepRoleChanged')
+    : (error instanceof Error && error.message) || fallback;
 
 /** Says what is known: the article or the role, or, for any other refusal, each thing it can be. */
 export const finalSaveText = (error: unknown): string =>

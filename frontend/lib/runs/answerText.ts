@@ -7,12 +7,15 @@
 import { t } from '@/lib/copy';
 import { absentReasonLabel } from '@/lib/extraction/absentReasonLabel';
 import { optionLabelMap } from '@/lib/extraction/options';
+import { offeredUnits } from '@/lib/extraction/units';
 import { isValueEmpty, toFormValue } from '@/lib/extraction/valueSemantics';
 
 export interface AnswerField {
   /** Options count only on a choice: a letter typed in a text field stays a letter. */
   field_type?: string | null;
   allowed_values?: unknown;
+  unit?: string | null;
+  allowed_units?: unknown;
 }
 
 export function answerText(raw: unknown, field?: AnswerField): string | null {
@@ -38,5 +41,7 @@ export function answerText(raw: unknown, field?: AnswerField): string | null {
     if ('selected' in choice) return String(choice.other_text || one(choice.selected));
     return JSON.stringify(inner);
   }
-  return one(inner);
+  // The one unit a question has is not stored with the answer. Of several, none is named that nobody chose.
+  const units = field?.field_type === 'number' ? offeredUnits(field) : [];
+  return units.length === 1 ? `${String(inner)} ${units[0]}` : one(inner);
 }

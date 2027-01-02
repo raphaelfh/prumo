@@ -22,7 +22,7 @@ The frontend is under `frontend/components/screening/`; the design is
 
 | Tab | Address (`screeningTab`) | What it is |
 | --- | --- | --- |
-| Duplicates | `duplicates` | groups of copies to compare; managers only |
+| Duplicates | `duplicates` | groups of copies to compare, or with `compare` the articles selected in a list; managers only |
 | Title & abstract | `title_abstract` | the records of the phase, with Start |
 | Full text | `full_text` | the same for full text |
 | To resolve | `second_look` | what needs one more decision, of both phases |
@@ -44,8 +44,14 @@ The frontend is under `frontend/components/screening/`; the design is
 - Lines over the rows come and go. While the pointer or the focus is in the rows, `ListFrame` keeps the rows still. Of
   the lines that only inform (`data-news`) it shows one at a time.
 - A ruling has no Undo: a new one corrects it. To resolve, and the record opened from it, say what the person settled
-  last with the way back (`title/LastSettled.tsx`), only while that ruling stands. Who settled a record
+  last with the way back (`title/LastSettled.tsx`), only while that ruling stands. The line of the last answer says it
+  too while nothing was answered or taken back since. Who settled a record
   (`settled_by_name`) is served with its answers, to those who may see them, and to nobody else.
+- Undo, or an answer, that takes an article with answers in data extraction or quality assessment out of the included
+  ones asks first; those answers are kept (`title/useLeavesIncluded.tsx`). Before an answer or a ruling the row says it
+  (`form_answers`), only to who can give one now. Before Undo `undoable.leaves_included` says it, of the one answer that
+  Undo takes back: the answer before it may be an Include too.
+- The page of the record I answered last has Undo, also once the line elsewhere names a record I settled since.
 - With nothing left a page has one button, where the person goes on: `nextStep` in `lib/screening/home.ts`.
 - PDFs are matched to their reports in the browser (`lib/screening/reportMatch.ts`); a match is only proposed.
 - "Second look" is a word of the code, the API and the database. A person reads "To resolve".
