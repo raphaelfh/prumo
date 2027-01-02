@@ -554,7 +554,7 @@ describe("Full text: the browser's Back", () => {
     expect(question()).toBeInTheDocument();
     await back();
     await waitFor(noQuestion);
-    expect(address()).toContain('read=1');
+    await waitFor(() => expect(address()).toContain('read=1'));
     expect(screen.getByRole('textbox', {name: /Note/})).toHaveValue('Ask the authors');
     await back();
     await waitFor(() => expect(address()).not.toContain('read=1'));

@@ -346,6 +346,8 @@ describe("Use the protocol's strategy", () => {
     await screen.findByRole(role);
     await back();
     await waitFor(() => expect(screen.queryByRole(role)).toBeNull());
+    // The step back to the page lands after the dialog has closed: a Back before that leaves from the wrong entry.
+    await waitFor(() => expect(window.location.search).toContain('protocolTab=search'));
     expect(screen.getByRole('textbox', {name: 'PubMed query'})).toBeVisible();
     await back();
     expect(await screen.findByLabelText('Title')).toBeInTheDocument();
