@@ -49,6 +49,7 @@ export const common = {
     errorContextUserSettings: 'User settings',
     errors_userNotAuthenticated: 'User not authenticated',
     errors_templateNotFound: 'No form is in use in this project.',
+    missingSettings: 'Prumo cannot start: it was built without its Supabase settings. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY, then build it again.',
     errorBoundaryTitle: 'Something went wrong',
     errorBoundaryDescContext: 'An unexpected error occurred in {{context}}.',
     errorBoundaryDescApp: 'An unexpected error occurred in the application.',
