@@ -60,6 +60,32 @@ describe('the table of the spec', () => {
   });
 });
 
+describe('a heading on a site without headings', () => {
+  const LIST = '"Health Knowledge, Attitudes, Practice"[mh]';
+
+  it('of three parts or more is its parts joined by AND', () => {
+    expect(converted(LIST, 'scopus')).toBe('TITLE-ABS-KEY("health knowledge" AND attitudes AND practice)');
+    expect(converted(LIST, 'wos')).toBe('TS=("health knowledge" AND attitudes AND practice)');
+    expect(converted('"Arthroplasty, Replacement, Knee"[majr:noexp]', 'wos')).toBe('TS=(arthroplasty AND replacement AND knee)');
+  });
+
+  it('stands in parentheses among the terms of its field', () => {
+    expect(converted(`${LIST} OR a[tiab]`, 'scopus')).toBe('TITLE-ABS-KEY(("health knowledge" AND attitudes AND practice) OR a)');
+    expect(converted(`a[tiab] OR ${LIST}`, 'wos')).toBe('TS=(a OR ("health knowledge" AND attitudes AND practice))');
+  });
+
+  it.each(['mh', 'mh:noexp', 'majr', 'majr:noexp'])('Humans and Animals [%s] are marks wherever they stand', (tag) => {
+    for (const heading of [`"Humans"[${tag}]`, `"animals"[${tag}]`]) {
+      const mark = `⟦not converted: ${heading}⟧`;
+      expect(converted(`a[ti] AND ${heading}`, 'scopus')).toBe(`TITLE(a) AND ${mark}`);
+      expect(converted(`(a[ti] OR ${heading}) AND b[ti]`, 'wos')).toBe(`(TI=(a) OR ${mark}) AND TI=(b)`);
+      expect(converted(`a[ti] NOT ${heading}`, 'wos')).toBe(`TI=(a) NOT ${mark}`);
+      expect(converted(heading, 'scopus')).toBe(mark);
+    }
+    expect(converted('humans[tiab]', 'scopus')).toBe('TITLE-ABS-KEY(humans)');
+  });
+});
+
 describe('words each site would misread', () => {
   it('an apostrophe cuts and truncates the word in Embase only', () => {
     expect(all("Crohn's[tiab]")).toEqual([

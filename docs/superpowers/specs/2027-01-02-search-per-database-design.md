@@ -146,6 +146,8 @@ after a term with no operator is an error near that place, except that words bef
 
 - `[tiab]`, `[tw]`, `[all]` and no tag are searched in title, abstract and keywords. `[ti]` and `[ab]` keep their field.
 - A heading turned to words is put in reading order: "Arthroplasty, Replacement" is "replacement arthroplasty".
+- With three or more parts it is its parts joined by `AND`: `("health knowledge" AND attitudes AND practice)`; reversed, it would be a phrase nobody writes.
+- `"Humans"[mh]` and `"Animals"[mh]`, in any form, are never words on Scopus and Web of Science: a mark wherever they stand, as the word would narrow the search.
 - `"Animals"[mh]` and `"Humans"[mh]` in Embase are `'animal'` and `'human'`.
 - **Not converted**, printed `⟦not converted: original⟧` in its place: dates, languages, publication types, subheadings,
   any other tag, proximity of more than two words, and, on a site without headings, headings inside what `NOT` removes

@@ -23,9 +23,6 @@ const wordsOf = (text: string) =>
     .filter((word) => /[\p{L}\p{N}]/u.test(word))
     .map((word) => inQuotes(word.includes('*') ? cutAtApostrophe(word) : word, '"'));
 
-/** A heading as a person writes it: "Arthroplasty, Replacement" is "replacement arthroplasty". */
-const readingOrder = (heading: string) => heading.toLowerCase().split(/, +/).reverse().join(' ');
-
 /** What goes in the field of a term. `compound`: more than one word or phrase, so it needs parentheses beside another. */
 interface Inside {
   text: string;
@@ -77,9 +74,23 @@ function lilacsInside({field, words, near}: Term): Inside | null {
   return near !== undefined || text.includes('*') ? joined(wordsOf(text), ' AND ') : one(inQuotes(text, '"'));
 }
 
+/**
+ * A heading as a person writes it: "Arthroplasty, Replacement" is "replacement arthroplasty". With more parts the
+ * order is not known, and a phrase nobody writes finds nothing: each part is searched. Null for the two headings
+ * nearly every record has and few say: as words they would narrow the search.
+ */
+function headingAsWords(heading: string): Inside | null {
+  const name = withoutWildcards(heading.toLowerCase());
+  if (name === 'humans' || name === 'animals') return null;
+  const parts = name.split(/, +/);
+  const phrases = parts.length > 2 ? parts : [parts.reverse().join(' ')];
+  return joined(phrases.map((phrase) => inQuotes(phrase, '"')), ' AND ');
+}
+
 /** For a site with no headings. */
-const wordsInside = (nearOperator: string) => ({field, words, near}: Term): Inside => {
-  const text = withoutWildcards(field === 'mh' ? readingOrder(words) : words);
+const wordsInside = (nearOperator: string) => ({field, words, near}: Term): Inside | null => {
+  if (field === 'mh') return headingAsWords(words);
+  const text = withoutWildcards(words);
   if (near === undefined) return one(inQuotes(text, '"'));
   return joined(text.split(' ').map((word) => inQuotes(word, '"')), ` ${nearOperator}/${near} `);
 };
