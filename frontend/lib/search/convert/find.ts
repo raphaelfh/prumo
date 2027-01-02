@@ -7,17 +7,23 @@ export interface Found {
   /** The lines are a numbered list, as a search history is. */
   numbered: boolean;
   notesLeft: boolean;
+  /** A line that may be a note or an exclusion: "Not validated". Read either way it could be wrong, so it is an error. */
+  unclear: string | null;
 }
 
-/** With a colon, or alone on its line. */
-const HEADER = /^ *pubmed(?: strategy)? *(?::|$) */im;
+/** What a person writes over a query. */
+const TITLES = 'pubmed|medline|search|search strategy|pubmed search|pubmed strategy|pubmed search strategy|medline search strategy';
+const TITLE = new RegExp(`^(?:${TITLES}) *:?$`, 'i');
+const TITLE_BEFORE = new RegExp(`^(?:${TITLES}) *: *(?=\\S)`, 'i');
+/** A stop at the end of a word: the line is of a note. */
+const SENTENCE = /[.;:!?](?: |$)/;
 /** The sign a list puts before a line; the number of a search history is not one. */
 const BULLET = /^(?:[•▪◦‣●○■·]|[^\p{L}\p{N}\s()"[\]⟦⟧:/]+ )+ */u;
 const BRACKETS = /\[([^[\]]*)\]/g;
 const QUOTED_BESIDE_OPERATOR = /"[^"]*"[ )]*(?:and|or|not)\b|\b(?:and|or|not)[ (]*"/i;
 const OPERATOR_ALONE = /^[ ()]*(?:and|or|not)[ ()]*$/i;
-/** "Not" with one capital begins a sentence of a note more often than a line of a query: see `isExclusion`. */
-const OPERATOR_FIRST = /^[ )]*(?:and|And|AND|or|Or|OR|not|NOT)\b/;
+/** With one capital it may begin a sentence instead: see `isCapitalised`. */
+const OPERATOR_FIRST = /^[ )]*(?:and|AND|or|OR|not|NOT)\b/;
 const ANY_OPERATOR = /\b(?:and|or|not)\b/i;
 const OPERATOR_LAST = /\b(?:and|or|not)[ (]*$/i;
 const NUMBERED = /^ *(?:#(\d+)[.:)]?|(\d+)[.:)])(?: (.*))?$/;
@@ -59,7 +65,7 @@ export function shapeOf(line: string): Shape {
     else if (char === ')') lowest = Math.min(lowest, (depth -= 1));
   }
   const quoteOpen = line.split('"').length % 2 === 0;
-  return {depth, lowest, quoteOpen, operatorFirst: OPERATOR_FIRST.test(line), operatorLast: OPERATOR_LAST.test(line)};
+  return {depth, lowest, quoteOpen, operatorFirst: OPERATOR_FIRST.test(line) || isCapitalisedQuery(line), operatorLast: OPERATOR_LAST.test(line)};
 }
 
 export const joinShapes = (a: Shape, b: Shape): Shape => ({
@@ -86,43 +92,77 @@ function readsAsBlock(line: string): boolean {
 }
 
 /** In parentheses, with an operator: a block, in capitals or not. */
-const isInParentheses = (line: string) => /^\(.*\)$/.test(line) && ANY_OPERATOR.test(line);
+const isInParentheses = (line: string) => /^\(.*\)\.?$/.test(line) && ANY_OPERATOR.test(line);
 
-const isFewWords = (line: string) => line.split(' ').length <= 5 && !/[.;:!?](?: |$)/.test(line);
+const isFewWords = (line: string) => line.split(' ').length <= 5 && !SENTENCE.test(line);
 
-/** "Not statin", "Not (letter or comment)"; a longer text or a sentence that begins with "Not" is a note. */
+/** "NOT statin", "not (letter or comment)". */
 function isExclusion(line: string): boolean {
-  const rest = /^not\b *(.*)$/i.exec(line)?.[1];
+  const rest = /^(?:not|NOT)\b *(.*)$/.exec(line)?.[1];
   return rest !== undefined && (isFewWords(line) || isInParentheses(rest));
 }
 
-/** `above` may be the first half of the phrase `below` begins with: both have words alone where they meet. */
-const mayBreakPhrase = (above: Line, below: Line) =>
-  below.row === above.row + 1 && /[^\s()"[\]]$/.test(above.text) && /^[^\s()"[\]]/.test(below.text);
+/** "Not validated", "And finished": an operator with one capital, and more on the line. */
+const isCapitalised = (line: string) => /^(?:And|Or|Not)\b./.test(line);
+
+/** "Not (letter or comment)", "And statin[tiab]": what follows the operator has the signs of a query. */
+function isCapitalisedQuery(line: string): boolean {
+  if (!isCapitalised(line)) return false;
+  return hasTag(line) || isInParentheses(line.replace(/^\w+ */, '')) || (/["()]|#\d/.test(line) && !SENTENCE.test(line));
+}
+
+const startsWithWord = (line: string) => /^[^\s()"[\]]/.test(line) && numberedLine(line) === null;
+const isNoSentence = (line: string) => isFewWords(line) || (ANY_OPERATOR.test(line) && !SENTENCE.test(line));
+
+/** `above` may hold the first half of the phrase that the query begins with, in `below`. */
+const isCutAbove = (above: Line, below: Line) =>
+  below.row === above.row + 1 && startsWithWord(below.text) && isNoSentence(above.text) && !TITLE.test(above.text);
+
+/** `below` may hold the second half of the phrase that the query ends with, in `above`. */
+const isCutBelow = (above: Line, below: Line) =>
+  below.row === above.row + 1 && /[^\s()"[\]]$/.test(above.text) && startsWithWord(below.text) && isNoSentence(below.text);
 
 interface Line {
   text: string;
   row: number;
 }
 
+/** The first line of the query without a title before it: `PubMed: statin[tiab]`. */
+function withoutTitle(lines: Line[]): {lines: Line[]; at: number} {
+  const first = lines.findIndex((line) => isOfQuery(line.text));
+  const at = lines.findIndex((line, n) => n <= first && TITLE_BEFORE.test(line.text));
+  return {lines: lines.map((line, n) => (n === at ? {...line, text: line.text.replace(TITLE_BEFORE, '')} : line)), at};
+}
+
 /** Null when no line is of a query. */
 export function findQuery(text: string): Found | null {
   const rows = plainText(text)
-    .replace(HEADER, '')
     .split('\n')
     .map((line, row): Line => ({text: line.trim().replace(BULLET, ''), row}))
     .filter((line) => line.text !== '');
-  const lines = rows.map((line) => line.text);
+  const {lines: untitled, at: titled} = withoutTitle(rows);
+  const lines = untitled.map((line) => line.text);
   const sure = lines.map(isOfQuery);
   if (!sure.includes(true)) return null;
   const numbered = lines.some((line, n) => sure[n] && numberedLine(line) !== null);
   const kept = lines.map(
     (line, n) =>
-      sure[n] || readsAsBlock(line) || isInParentheses(line) || isExclusion(line) ||
-      (numbered && (numberedLine(line) !== null || /^[ (]*#\d/.test(line))),
+      sure[n] ||
+      (isCapitalised(line)
+        ? isCapitalisedQuery(line)
+        : readsAsBlock(line) || isInParentheses(line) || isExclusion(line) ||
+          (numbered && (numberedLine(line) !== null || /^[ (]*#\d/.test(line)))),
   );
-  const [from, to] = grown(rows, kept.indexOf(true), kept.lastIndexOf(true));
-  return {lines: lines.slice(from, to + 1), numbered, notesLeft: from > 0 || to < lines.length - 1};
+  const [from, to] = grown(untitled, kept.indexOf(true), kept.lastIndexOf(true));
+  let notes = from;
+  while (notes > 0 && TITLE.test(lines[notes - 1])) notes -= 1;
+  return {
+    // A title is above the whole query or it is not one: inside, it stays, and the reader stops there.
+    lines: (titled > from ? rows.map((line) => line.text) : lines).slice(from, to + 1),
+    numbered,
+    notesLeft: notes > 0 || to < lines.length - 1,
+    unclear: lines.find((line, n) => !sure[n] && isCapitalised(line) && !isCapitalisedQuery(line) && !SENTENCE.test(line)) ?? null,
+  };
 }
 
 /**
@@ -135,18 +175,20 @@ function grown(lines: Line[], first: number, last: number): [number, number] {
   let to = last;
   const own = lines.slice(from, to + 1).map((line) => shapeOf(line.text)).reduce(joinShapes);
   let shape = own;
-  const cut = (n: number) => {
-    const [above, below] = [lines[n], lines[n + 1]];
-    return mayBreakPhrase(above, below) && isFewWords(n < first ? above.text : below.text);
+  /** An operator ends the line above, titles between them left out. */
+  const isAwaited = (n: number) => {
+    let above = n;
+    while (above >= 0 && TITLE.test(lines[above].text)) above -= 1;
+    return above >= 0 && shapeOf(lines[above].text).operatorLast;
   };
   for (;;) {
-    const before = from > 0 ? shapeOf(lines[from - 1].text) : null;
-    const after = to < lines.length - 1 ? shapeOf(lines[to + 1].text) : null;
-    if (after && (isOpen(shape) || after.operatorFirst || cut(to))) {
-      shape = joinShapes(shape, after);
+    const before = from > 0 ? lines[from - 1] : null;
+    const after = to < lines.length - 1 ? lines[to + 1] : null;
+    if (after && (isOpen(shape) || shapeOf(after.text).operatorFirst || isCutBelow(lines[to], after))) {
+      shape = joinShapes(shape, shapeOf(after.text));
       to += 1;
-    } else if (before && (shape.lowest < 0 || shape.quoteOpen || shape.operatorFirst || before.operatorLast || cut(from - 1))) {
-      shape = joinShapes(before, shape);
+    } else if (before && (shape.lowest < 0 || shape.quoteOpen || shape.operatorFirst || isAwaited(from - 1) || isCutAbove(before, lines[from]))) {
+      shape = joinShapes(shapeOf(before.text), shape);
       from -= 1;
     } else break;
   }

@@ -316,14 +316,55 @@ describe('a line break never joins words', () => {
     (text) => expect(convertFromPubmed(text, 'embase')).toEqual({ok: true, query: 'asthma:ti,ab,kw', notesLeft: true}),
   );
 
-  it('the name of the site on a line of its own is a header', () => {
-    expect(convertFromPubmed('PubMed\nasthma[tiab]', 'embase')).toEqual({ok: true, query: 'asthma:ti,ab,kw', notesLeft: false});
+  it.each([
+    'coronary artery disease or acute myocardial\ninfarction[tiab] OR b[ti]',
+    'Interventions (drugs)\nasthma[tiab]',
+    'PubMed: heart\nattack[tiab]',
+  ])('a longer line with an operator, or one in part in parentheses, is cut too: %j', (text) => {
+    expect(near(text)).not.toMatch(/^converted/);
+  });
+  it('a sentence above the query is a note, and a numbered line does not go on from a label', () => {
+    expect(convertFromPubmed('Drugs and devices were searched in two steps.\nasthma[ti]', 'embase')).toEqual({ok: true, query: 'asthma:ti', notesLeft: true});
+    expect(convertFromPubmed('Asthma search\n#1 asthma[ti]', 'embase')).toEqual({ok: true, query: 'asthma:ti', notesLeft: true});
+  });
+});
+
+describe('a title above the query', () => {
+  it.each([
+    'PubMed', 'MEDLINE', 'Search strategy', 'PubMed search', 'PubMed strategy', 'PubMed search strategy', 'MEDLINE search strategy', 'Search',
+  ])('%s is a header', (title) => {
+    for (const header of [title, `${title}:`, title.toUpperCase(), `# ${title}`, `${title}\n`, `Search strategy\n${title}:`]) {
+      expect(convertFromPubmed(`${header}\nasthma[tiab]`, 'embase'), header).toEqual({ok: true, query: 'asthma:ti,ab,kw', notesLeft: false});
+    }
+    expect(convertFromPubmed(`${title}: asthma[tiab]`, 'embase')).toEqual({ok: true, query: 'asthma:ti,ab,kw', notesLeft: false});
+    expect(convertFromPubmed(`A note.\n${title}\nasthma[tiab]`, 'embase')).toEqual({ok: true, query: 'asthma:ti,ab,kw', notesLeft: true});
+  });
+  it.each([
+    'a[ti] AND\nPubMed\nb[ti]', 'a[ti]\nAND\nSearch:\nb[ti]', 'statin OR\nSearch\nb[ti]', 'statin OR\nPubMed: b[ti]', 'a[ti] AND\nPubMed: b[ti]',
+  ])('inside the query it is not one: %j', (text) => {
+    expect(near(text)).not.toMatch(/^converted/);
+  });
+});
+
+describe('a line that starts with an operator with one capital', () => {
+  it.each(['Not validated', 'Not statin', 'And finished', 'Or statin', '- Not validated', 'Not validated OR tested', 'Not yet run on any of the other sites here'])(
+    '%s is an error, near that line',
+    (line) => {
+      for (const text of [`asthma[tiab] OR wheeze[tiab]\n${line}`, `asthma[tiab]\n\nA note.\n${line}`, `${line}\nasthma[tiab]`]) {
+        expect(near(text)).toBe(line.replace('- ', '').slice(0, 40).trim());
+      }
+    },
+  );
+  it.each(['Not tested.', 'And finished.', 'Or so; later', 'Not validated OR tested.', 'And then AND then.'])('%s is a note', (line) => {
+    expect(convertFromPubmed(`asthma[tiab] OR b[ti]\n${line}`, 'embase')).toEqual({ok: true, query: 'asthma:ti,ab,kw OR b:ti', notesLeft: true});
   });
 });
 
 describe('a line the query would lose', () => {
   it.each([
-    ['a[ti]\nNot statin', 'a:ti NOT statin:ti,ab,kw'],
+    ['a[ti]\nAnd (statin or fibrate)', 'a:ti AND (statin:ti,ab,kw OR fibrate:ti,ab,kw)'],
+    ['a[ti]\nNot (letter or comment).', 'a:ti NOT (letter:ti,ab,kw OR comment:ti,ab,kw)'],
+    ['a[ti]\nAnd\nb[ti]', 'a:ti AND b:ti'],
     ['a[ti]\nnot statin', 'a:ti NOT statin:ti,ab,kw'],
     ['a[ti]\nNot (letter or editorial or comment or news or review or case)',
       'a:ti NOT (letter:ti,ab,kw OR editorial:ti,ab,kw OR comment:ti,ab,kw OR news:ti,ab,kw OR review:ti,ab,kw OR case:ti,ab,kw)'],
@@ -336,7 +377,7 @@ describe('a line the query would lose', () => {
   it.each([
     ['a[ti]\n(statin or fibrate)', '(statin or fibrate)'],
     ['(heart attack and stroke)\na[ti]', 'attack and stroke)'],
-    ['a[ti]\nA note.\nNot statin', 'A note.'],
+    ['a[ti]\nA note.\nnot statin', 'A note.'],
     ['a[ti]\nAND (statin', '(statin'],
   ])('is an error when it cannot be joined: %j', (text, expected) => {
     expect(near(text)).toBe(expected);
@@ -530,6 +571,23 @@ describe('properties', () => {
       }
     }
     expect(errors).toBeGreaterThan(0);
+  });
+
+  it('a note that starts with Not, And or Or never changes the query without an error', () => {
+    const WORDS = ['validated', 'run', 'yet', 'AND', 'or', 'the', 'not', 'sites', 'statin', 'x-y', '[12]', '–', '12'];
+    const ENDS = ['', '', '.', ':', ' (old)', '!'];
+    for (let seed = 1; seed <= 2_000; seed += 1) {
+      const random = seeded(seed);
+      const pick = <T,>(list: readonly T[]): T => list[Math.floor(random() * list.length)];
+      const query = pick(['a[ti] OR b[ti]', '(a[ti]\nAND "c d"[mh])', '#1 a[ti]\n#2 #1 OR b[ti]', 'a[ti] OR statin']);
+      const note = [pick(['Not', 'And', 'Or']), ...Array.from({length: Math.floor(random() * 8)}, () => pick(WORDS))].join(' ') + pick(ENDS);
+      const text = `${query}${pick(['\n', '\n\n', '\n- ', '\nA note.\n'])}${note}`;
+      for (const target of TARGETS) {
+        const result = convertFromPubmed(text, target);
+        // In parentheses it has the shape of a query.
+        if (result.ok && !note.includes('(')) expect(result.query, text).toBe(converted(query, target));
+      }
+    }
   });
 
   it('means what PubMed reads from left to right', () => {

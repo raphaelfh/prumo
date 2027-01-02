@@ -109,11 +109,15 @@ its 4,000 characters and says where the rest is.
 `fingerprint` is a synchronous hash of the query found in the text, spaces collapsed: a changed note is not a changed query.
 
 **Finding the query.** The field may hold notes. Lines are kept from the first to the last one that has a field tag, a
-quoted phrase beside an operator, or an operator alone; a leading "PubMed:" or "PubMed strategy:" (or either alone on its line) is dropped. The rest are
+quoted phrase beside an operator, or an operator alone; a title above the whole query is dropped, with or without a colon: PubMed, MEDLINE, Search,
+Search strategy, PubMed search, PubMed strategy, PubMed search strategy, MEDLINE search strategy. The rest are
 notes: they stay in PubMed, and the toast says so. Numbered lines (`#1 ...`, `#3 #1 AND #2`) are resolved into one query
 (the last line). With no line kept it is an error near the first line.
 Also of the query, and an error when nothing joins it: a line in parentheses that holds an operator, in any case; a line of a few
-words without sentence punctuation that starts with "not"; the words alone on the line beside a phrase that a line break may have cut.
+words without sentence punctuation that starts with `NOT` or `not`; and a line directly above a query that begins with unquoted words, when it is a
+few words or holds an operator, with no sentence punctuation: a line break may have cut a phrase there.
+A line that starts with "Not", "And" or "Or", with one capital, and has no tag, quote, parenthesis or line reference may be a note or a part
+of the query, so it is an error near that line; with sentence punctuation it is a note.
 
 **Reading.** `AND`, `OR`, `NOT` in capitals or small letters between terms. PubMed reads from left to right, other sites
 do not, so every mix of operators is printed with parentheses. An unbalanced parenthesis, an unknown tag or a term

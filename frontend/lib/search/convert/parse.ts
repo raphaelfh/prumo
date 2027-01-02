@@ -268,5 +268,6 @@ function readNumbered(lines: string[]): Node {
 export function parse(text: string): {found: Found; node: Node} {
   const found = findQuery(text);
   if (!found) throw new Unreadable(excerpt(plainText(text).trim().split('\n')[0]));
+  if (found.unclear !== null) throw new Unreadable(excerpt(found.unclear));
   return {found, node: found.numbered ? readNumbered(found.lines) : readQuery(found.lines.join('\n'))};
 }
