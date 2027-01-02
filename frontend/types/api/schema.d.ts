@@ -16456,6 +16456,11 @@ export interface components {
              */
             reported_count?: number | null;
             /**
+             * Request Id
+             * @description The client's name for this create. Sent again with the same one, after an answer that was lost, it returns what the first request made.
+             */
+            request_id?: string | null;
+            /**
              * Searched On
              * Format: date
              * @description At most tomorrow in UTC.

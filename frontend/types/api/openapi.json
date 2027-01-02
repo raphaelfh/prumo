@@ -29005,6 +29005,19 @@
             "description": "0 for zero results; beside a reason, null or at least 1.",
             "title": "Reported Count"
           },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client's name for this create. Sent again with the same one, after an answer that was lost, it returns what the first request made.",
+            "title": "Request Id"
+          },
           "searched_on": {
             "description": "At most tomorrow in UTC.",
             "format": "date",
