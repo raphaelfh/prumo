@@ -1,6 +1,7 @@
 import { Children, useState, type ReactNode, type RefObject } from 'react';
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { NotificationCenter } from '@/components/navigation/NotificationCenter';
+import { useIsCoarsePointer } from '@/hooks/use-mobile';
 import { countUnreadJobs, useBackgroundJobs } from '@/stores/useBackgroundJobs';
 import { t } from '@/lib/copy';
 import { Menu, MenuItem } from './Menu';
@@ -40,6 +41,7 @@ interface UtilityProps {
  */
 export function Utility({ children, onGoToArticle, onTogglePanel, moreRef }: UtilityProps) {
   const { ref, compact } = useHeaderCompact();
+  const touch = useIsCoarsePointer();
   const [helpOpen, setHelpOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const unread = useBackgroundJobs((s) => countUnreadJobs(s.jobs, s.lastReadAt));
@@ -67,7 +69,7 @@ export function Utility({ children, onGoToArticle, onTogglePanel, moreRef }: Uti
         {compact && onTogglePanel && (
           <MenuItem onSelect={onTogglePanel}>{t('runs', 'togglePanel')}</MenuItem>
         )}
-        <MenuItem onSelect={() => setHelpOpen(true)}>{t('runs', 'helpButton')}</MenuItem>
+        <MenuItem onSelect={() => setHelpOpen(true)}>{t('runs', touch ? 'helpTitle' : 'helpButton')}</MenuItem>
       </Menu>
       <HelpDialog
         open={helpOpen}

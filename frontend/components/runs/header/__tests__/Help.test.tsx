@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RunHeader } from '@/components/runs/header';
+import * as mobile from '@/hooks/use-mobile';
 import { Utility } from '../Utility';
 import { makeRunHeaderValue } from './_headerTestUtils';
 import type { RunHeaderValue } from '../RunHeaderContext';
@@ -14,14 +15,14 @@ function setHeaderWidth(width: number) {
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ width } as DOMRect);
 }
 
-async function openHelp(value?: Partial<RunHeaderValue>) {
+async function openHelp(value?: Partial<RunHeaderValue>, item = 'helpButton') {
   render(
     <RunHeader value={makeRunHeaderValue(value)}>
       <RunHeader.Right><Utility moreRef={createRef()} /></RunHeader.Right>
     </RunHeader>,
   );
   await userEvent.click(screen.getByRole('button', { name: 'more' }));
-  await userEvent.click(screen.getByRole('menuitem', { name: 'helpButton' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: item }));
   return screen.findByRole('dialog', { name: 'helpTitle' });
 }
 
@@ -61,4 +62,12 @@ describe.each([1200, 400])('run header help, header %ipx wide', (width) => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole('button', { name: 'more' })).toHaveFocus());
   });
+});
+
+it('on touch, without a keyboard, help names and lists no shortcut', async () => {
+  vi.spyOn(mobile, 'useIsCoarsePointer').mockReturnValue(true);
+  await openHelp({}, 'helpTitle');
+  expect(screen.queryByText('shortcutsHeading')).toBeNull();
+  expect(screen.queryByText('shortcutPalette')).toBeNull();
+  expect(screen.getByText('glossaryHeading')).toBeInTheDocument();
 });
