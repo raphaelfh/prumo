@@ -22,7 +22,7 @@ const BULLET = /^(?:[•▪◦‣●○■·]|[^\p{L}\p{N}\s()"[\]⟦⟧:/]+ )+ 
 const BRACKETS = /\[([^[\]]*)\]/g;
 const QUOTED_BESIDE_OPERATOR = /"[^"]*"[ )]*(?:and|or|not)\b|\b(?:and|or|not)[ (]*"/i;
 const OPERATOR_ALONE = /^[ ()]*(?:and|or|not)[ ()]*$/i;
-/** With one capital it may begin a sentence instead: see `isCapitalised`. */
+/** Not in capitals it may begin a sentence instead: see `isDoubtful`. */
 const OPERATOR_FIRST = /^[ )]*(?:and|AND|or|OR|not|NOT)\b/;
 const ANY_OPERATOR = /\b(?:and|or|not)\b/i;
 const OPERATOR_LAST = /\b(?:and|or|not)[ (]*$/i;
@@ -65,7 +65,7 @@ export function shapeOf(line: string): Shape {
     else if (char === ')') lowest = Math.min(lowest, (depth -= 1));
   }
   const quoteOpen = line.split('"').length % 2 === 0;
-  return {depth, lowest, quoteOpen, operatorFirst: OPERATOR_FIRST.test(line) || isCapitalisedQuery(line), operatorLast: OPERATOR_LAST.test(line)};
+  return {depth, lowest, quoteOpen, operatorFirst: isDoubtful(line) ? hasQuerySigns(line) : OPERATOR_FIRST.test(line), operatorLast: OPERATOR_LAST.test(line)};
 }
 
 export const joinShapes = (a: Shape, b: Shape): Shape => ({
@@ -96,19 +96,19 @@ const isInParentheses = (line: string) => /^\(.*\)\.?$/.test(line) && ANY_OPERAT
 
 const isFewWords = (line: string) => line.split(' ').length <= 5 && !SENTENCE.test(line);
 
-/** "NOT statin", "not (letter or comment)". */
+/** "NOT statin", "NOT (letter OR comment)". */
 function isExclusion(line: string): boolean {
-  const rest = /^(?:not|NOT)\b *(.*)$/.exec(line)?.[1];
+  const rest = /^NOT\b *(.*)$/.exec(line)?.[1];
   return rest !== undefined && (isFewWords(line) || isInParentheses(rest));
 }
 
-/** "Not validated", "And finished": an operator with one capital, and more on the line. */
-const isCapitalised = (line: string) => /^(?:And|Or|Not)\b./.test(line);
+/** "Not validated", "and finished": an operator and more on the line, which may be of the query or of a note. */
+const isDoubtful = (line: string) => /^(?:And|Or|Not|and|not)\b./.test(line);
 
-/** "Not (letter or comment)", "And statin[tiab]": what follows the operator has the signs of a query. */
-function isCapitalisedQuery(line: string): boolean {
-  if (!isCapitalised(line)) return false;
-  return hasTag(line) || isInParentheses(line.replace(/^\w+ */, '')) || (/["()]|#\d/.test(line) && !SENTENCE.test(line));
+/** Of a doubtful line, "Not (letter or comment)" or "and statin[tiab]": what follows the operator looks like a query. */
+function hasQuerySigns(line: string): boolean {
+  if (hasTag(line) || isInParentheses(line.replace(/^\w+ */, ''))) return true;
+  return /["()]|#\d/.test(line) && (/^[an]/.test(line) || !SENTENCE.test(line));
 }
 
 const startsWithWord = (line: string) => /^[^\s()"[\]]/.test(line) && numberedLine(line) === null;
@@ -148,8 +148,8 @@ export function findQuery(text: string): Found | null {
   const kept = lines.map(
     (line, n) =>
       sure[n] ||
-      (isCapitalised(line)
-        ? isCapitalisedQuery(line)
+      (isDoubtful(line)
+        ? hasQuerySigns(line)
         : readsAsBlock(line) || isInParentheses(line) || isExclusion(line) ||
           (numbered && (numberedLine(line) !== null || /^[ (]*#\d/.test(line)))),
   );
@@ -161,7 +161,7 @@ export function findQuery(text: string): Found | null {
     lines: (titled > from ? rows.map((line) => line.text) : lines).slice(from, to + 1),
     numbered,
     notesLeft: notes > 0 || to < lines.length - 1,
-    unclear: lines.find((line, n) => !sure[n] && isCapitalised(line) && !isCapitalisedQuery(line) && !SENTENCE.test(line)) ?? null,
+    unclear: lines.find((line, n) => !sure[n] && isDoubtful(line) && !hasQuerySigns(line) && !SENTENCE.test(line)) ?? null,
   };
 }
 

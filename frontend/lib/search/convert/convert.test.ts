@@ -346,8 +346,8 @@ describe('a title above the query', () => {
   });
 });
 
-describe('a line that starts with an operator with one capital', () => {
-  it.each(['Not validated', 'Not statin', 'And finished', 'Or statin', '- Not validated', 'Not validated OR tested', 'Not yet run on any of the other sites here'])(
+describe('a line that starts with an operator, not in capitals, and has no sign of a query', () => {
+  it.each(['not validated', 'and finished', 'not validated OR tested', 'not yet run on any of the other sites here', '- not run', 'Not validated', 'Not statin', 'And finished', 'Or statin', '- Not validated', 'Not validated OR tested', 'Not yet run on any of the other sites here'])(
     '%s is an error, near that line',
     (line) => {
       for (const text of [`asthma[tiab] OR wheeze[tiab]\n${line}`, `asthma[tiab]\n\nA note.\n${line}`, `${line}\nasthma[tiab]`]) {
@@ -355,7 +355,7 @@ describe('a line that starts with an operator with one capital', () => {
       }
     },
   );
-  it.each(['Not tested.', 'And finished.', 'Or so; later', 'Not validated OR tested.', 'And then AND then.'])('%s is a note', (line) => {
+  it.each(['not tested.', 'and finished.', 'Not tested.', 'And finished.', 'Or so; later', 'Not validated OR tested.', 'And then AND then.'])('%s is a note', (line) => {
     expect(convertFromPubmed(`asthma[tiab] OR b[ti]\n${line}`, 'embase')).toEqual({ok: true, query: 'asthma:ti,ab,kw OR b:ti', notesLeft: true});
   });
 });
@@ -365,7 +365,12 @@ describe('a line the query would lose', () => {
     ['a[ti]\nAnd (statin or fibrate)', 'a:ti AND (statin:ti,ab,kw OR fibrate:ti,ab,kw)'],
     ['a[ti]\nNot (letter or comment).', 'a:ti NOT (letter:ti,ab,kw OR comment:ti,ab,kw)'],
     ['a[ti]\nAnd\nb[ti]', 'a:ti AND b:ti'],
-    ['a[ti]\nnot statin', 'a:ti NOT statin:ti,ab,kw'],
+    ['a[ti]\nNOT statin', 'a:ti NOT statin:ti,ab,kw'],
+    ['a[ti]\nor statin', 'a:ti OR statin:ti,ab,kw'],
+    ['a[ti]\nnot (statin)', 'a:ti NOT statin:ti,ab,kw'],
+    ['a[ti]\nand (b or c) not d.', "(a:ti AND (b:ti,ab,kw OR c:ti,ab,kw)) NOT 'd.':ti,ab,kw"],
+    ['a[ti]\nnot\nb[ti]', 'a:ti NOT b:ti'],
+    ['a[ti]\nand b[ti]', 'a:ti AND b:ti'],
     ['a[ti]\nNot (letter or editorial or comment or news or review or case)',
       'a:ti NOT (letter:ti,ab,kw OR editorial:ti,ab,kw OR comment:ti,ab,kw OR news:ti,ab,kw OR review:ti,ab,kw OR case:ti,ab,kw)'],
     ['(statin or fibrate)\nAND\n(asthma or copd)', '(statin:ti,ab,kw OR fibrate:ti,ab,kw) AND (asthma:ti,ab,kw OR copd:ti,ab,kw)'],
@@ -377,7 +382,7 @@ describe('a line the query would lose', () => {
   it.each([
     ['a[ti]\n(statin or fibrate)', '(statin or fibrate)'],
     ['(heart attack and stroke)\na[ti]', 'attack and stroke)'],
-    ['a[ti]\nA note.\nnot statin', 'A note.'],
+    ['a[ti]\nA note.\nNOT statin', 'A note.'],
     ['a[ti]\nAND (statin', '(statin'],
   ])('is an error when it cannot be joined: %j', (text, expected) => {
     expect(near(text)).toBe(expected);
@@ -573,14 +578,14 @@ describe('properties', () => {
     expect(errors).toBeGreaterThan(0);
   });
 
-  it('a note that starts with Not, And or Or never changes the query without an error', () => {
+  it('a note that starts with Not, And, Or, not or and never changes the query without an error', () => {
     const WORDS = ['validated', 'run', 'yet', 'AND', 'or', 'the', 'not', 'sites', 'statin', 'x-y', '[12]', '–', '12'];
     const ENDS = ['', '', '.', ':', ' (old)', '!'];
     for (let seed = 1; seed <= 2_000; seed += 1) {
       const random = seeded(seed);
       const pick = <T,>(list: readonly T[]): T => list[Math.floor(random() * list.length)];
       const query = pick(['a[ti] OR b[ti]', '(a[ti]\nAND "c d"[mh])', '#1 a[ti]\n#2 #1 OR b[ti]', 'a[ti] OR statin']);
-      const note = [pick(['Not', 'And', 'Or']), ...Array.from({length: Math.floor(random() * 8)}, () => pick(WORDS))].join(' ') + pick(ENDS);
+      const note = [pick(['Not', 'And', 'Or', 'not', 'and']), ...Array.from({length: Math.floor(random() * 8)}, () => pick(WORDS))].join(' ') + pick(ENDS);
       const text = `${query}${pick(['\n', '\n\n', '\n- ', '\nA note.\n'])}${note}`;
       for (const target of TARGETS) {
         const result = convertFromPubmed(text, target);

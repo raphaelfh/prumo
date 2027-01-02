@@ -114,9 +114,9 @@ Search strategy, PubMed search, PubMed strategy, PubMed search strategy, MEDLINE
 notes: they stay in PubMed, and the toast says so. Numbered lines (`#1 ...`, `#3 #1 AND #2`) are resolved into one query
 (the last line). With no line kept it is an error near the first line.
 Also of the query, and an error when nothing joins it: a line in parentheses that holds an operator, in any case; a line of a few
-words without sentence punctuation that starts with `NOT` or `not`; and a line directly above a query that begins with unquoted words, when it is a
+words without sentence punctuation that starts with `NOT`; and a line directly above a query that begins with unquoted words, when it is a
 few words or holds an operator, with no sentence punctuation: a line break may have cut a phrase there.
-A line that starts with "Not", "And" or "Or", with one capital, and has no tag, quote, parenthesis or line reference may be a note or a part
+A line that starts with "Not", "And" or "Or", with one capital, or with "not" or "and" in small letters, goes on after it and has no tag, quote, parenthesis or line reference may be a note or a part
 of the query, so it is an error near that line; with sentence punctuation it is a note.
 
 **Reading.** `AND`, `OR`, `NOT` in capitals or small letters between terms. PubMed reads from left to right, other sites
