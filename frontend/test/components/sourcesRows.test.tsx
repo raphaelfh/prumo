@@ -178,7 +178,7 @@ describe('one row per source', () => {
     expect(empty).toBeInTheDocument();
   });
 
-  it('without the route the list works and nothing is planned', async () => {
+  it('no such protocol: the list works, nothing is planned and it is asked once', async () => {
     serve(() => []);
     serveStrategy(null);
     const protocol = protocolNaming('Embase');

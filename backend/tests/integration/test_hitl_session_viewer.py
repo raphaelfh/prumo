@@ -35,7 +35,7 @@ async def viewer(db_session: AsyncSession) -> UUID:
 
 async def _open(client: AsyncClient, who: UUID, article_id: UUID, **template: object) -> Response:
     app.dependency_overrides[get_current_user] = lambda: TokenPayload(
-        sub=str(who), email="x@example.com", role="authenticated", aal="aal1"
+        sub=str(who), email="x@example.com", role="authenticated"
     )
     return await client.post(
         "/api/v1/hitl/sessions",

@@ -2,9 +2,8 @@
 
 Provides a session-scoped, idempotent seed of the minimum graph the
 integration suite needs: profiles, projects, project members, an
-article, two project-scoped extraction templates (one per project, both
-``kind='extraction'``), and the entity-type / field / instance scaffolding
-that runs/exports query.
+article, one project-scoped extraction template (``kind='extraction'``),
+and the entity-type / field / instance scaffolding that runs/exports query.
 
 Why this exists
 ---------------
@@ -208,7 +207,7 @@ async def _seed_minimum_graph(session: AsyncSession) -> None:
         primary_profile ──┬── M(primary_project) ── primary_article
                           │                       └ primary_template ── entity_type ── field
                           │                                          └ instance
-                          └── M(secondary_project) ── secondary_template
+                          └── M(secondary_project)
         reviewer_profile ──── R(primary_project)
         outsider_profile (no memberships — for cross-project guard tests)
 
@@ -220,8 +219,9 @@ async def _seed_minimum_graph(session: AsyncSession) -> None:
       *not* a member of any project (membership guard tests).
     - ``reviewer_profile`` covers tests that need a non-manager member
       (``role != 'manager'``).
-    - Two projects cover cross-project tests (template owned by a
-      different project than the one under test).
+    - Two projects cover cross-project tests. The second one has no
+      template: a test that needs one there makes it
+      (``helpers.template_fixtures.fresh_charms``).
     - One article + one template + one entity_type + one field + one
       instance covers the run/proposal/consensus suite that queries the
       full chain.
@@ -380,16 +380,6 @@ async def _seed_minimum_graph(session: AsyncSession) -> None:
     # --- Project extraction template ---
     # One template, kind='extraction', in PRIMARY_PROJECT. The
     # ``WHERE kind='extraction' LIMIT 1`` discovery query is deterministic.
-    #
-    # We intentionally do NOT seed a second project-scoped template
-    # here: doing so requires either (a) setting ``global_template_id``
-    # to a real global to keep ``test_kind_discriminator`` happy, or
-    # (b) accepting that ``test_kind_discriminator_backfilled_to_extraction_kind``
-    # would fail because the seed introduces a non-extraction template
-    # that isn't a QA clone. The handful of tests that need
-    # "a template owned by a different project" can opt back into
-    # ``pytest.skip(...)`` until they are refactored to bring their own
-    # cross-project fixture in F4/F5.
     await session.execute(
         text(
             "INSERT INTO public.project_extraction_templates "
@@ -712,19 +702,19 @@ async def land_ai_proposal(
     """Land ONE proposal through ``ProposalLanding`` — the pipeline's write seam.
 
     The gated sibling of :func:`make_ai_proposal`: the run lock and stage
-    gate, the coordinate bind, the source refusal and the per-row rules
-    (disposition normalization, value dedupe) all apply, exactly as for a
-    model's candidate. Returns the coordinate's latest row of that source.
+    gate, the coordinate bind, the source refusal and the disposition
+    normalization all apply, exactly as for a model's candidate. Returns the
+    row it appended, under an attempt of its own.
     """
     from types import SimpleNamespace
 
     from sqlalchemy import select
 
-    from app.models.extraction import ExtractionEntityType, ExtractionField
-    from app.models.extraction_workflow import ExtractionProposalSource
-    from app.repositories.extraction_proposal_repository import ExtractionProposalRepository
+    from app.models.extraction import ExtractionEntityType, ExtractionField, ExtractionRun
+    from app.models.extraction_workflow import ExtractionProposalRecord, ExtractionProposalSource
     from app.schemas.llm_target import LlmTarget
     from app.services.ai_extraction import Generation, ProposalCandidate, ProposalLanding
+    from tests.integration.helpers.ai_extraction import attempt_on
 
     source = source or ExtractionProposalSource.AI
     # Plain rows, not entities: the helper leaves the session's identity map
@@ -741,16 +731,19 @@ async def land_ai_proposal(
         if row is not None
         else ("", SimpleNamespace(id=None, name=None))
     )
-    from app.models.extraction_workflow import ExtractionProposalRecord
-
-    coordinate = (
-        ExtractionProposalRecord.run_id == run_id,
-        ExtractionProposalRecord.instance_id == instance_id,
-        ExtractionProposalRecord.field_id == field_id,
-    )
-    before = set((await db.scalars(select(ExtractionProposalRecord.id).where(*coordinate))).all())
+    run = (
+        await db.execute(
+            select(
+                ExtractionRun.id,
+                ExtractionRun.project_id,
+                ExtractionRun.article_id,
+                ExtractionRun.template_id,
+            ).where(ExtractionRun.id == run_id)
+        )
+    ).one()
+    attempt = await attempt_on(db, run)  # type: ignore[arg-type]
     await ProposalLanding(db, user_id=str(SEED.primary_profile)).land(
-        SimpleNamespace(id=run_id),  # type: ignore[arg-type]
+        run,  # type: ignore[arg-type]
         section,
         SimpleNamespace(id=instance_id),  # type: ignore[arg-type]
         [
@@ -762,27 +755,14 @@ async def land_ai_proposal(
                 rationale=rationale,
             )
         ],
-        Generation(LlmTarget(provider="openai", model="gpt-test"), None, None),
+        Generation(LlmTarget(provider="openai", model="gpt-test"), None, attempt.id),
         source=source,  # type: ignore[arg-type]
     )
-    # The row this landing appended, else the one its dedupe matched (rows of
-    # one transaction tie on created_at, so "latest" alone cannot tell).
-    appended = (
-        await db.scalars(
-            select(ExtractionProposalRecord).where(
-                *coordinate, ExtractionProposalRecord.id.not_in(before)
-            )
+    return await db.scalar(
+        select(ExtractionProposalRecord).where(
+            ExtractionProposalRecord.extraction_attempt_id == attempt.id
         )
-    ).first()
-    if appended is not None:
-        return appended
-    latest = await ExtractionProposalRepository(db).latest_by_field(
-        run_id,
-        instance_id,
-        [field_id],
-        source.value,  # type: ignore[attr-defined]
     )
-    return latest.get(field_id)
 
 
 @pytest_asyncio.fixture
@@ -802,7 +782,6 @@ async def auth_as_profile(
             sub=str(profile_id),
             email="test@example.com",
             role="authenticated",
-            aal="aal1",
         )
 
     app.dependency_overrides[get_current_user] = override_get_current_user

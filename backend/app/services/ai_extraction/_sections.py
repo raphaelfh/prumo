@@ -155,7 +155,6 @@ async def _extract_entry_group(
             key_value=name,
             sort_order=idx,
             fields=fields,
-            attempt_id=p.attempt_id,
         )
         if slot is None:
             continue

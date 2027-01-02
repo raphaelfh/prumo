@@ -121,7 +121,7 @@ describe('whyUnticked', () => {
 });
 
 describe('whyAlike', () => {
-  const why = (match_label: string | null | undefined) => whyAlike(groupCopy('a', {match_label}));
+  const why = (match_label: string | null) => whyAlike(groupCopy('a', {match_label}));
 
   it('says that a translated title matched, since the titles shown differ', () => {
     expect(why('translated_title')).toBe('The translated title is the same');
@@ -131,9 +131,8 @@ describe('whyAlike', () => {
     expect(why(label)).toBeNull();
   });
 
-  it('says nothing of the kept one, nor when an older server sends no label', () => {
+  it('says nothing of the kept one, which has no label', () => {
     expect(why(null)).toBeNull();
-    expect(why(undefined)).toBeNull();
   });
 
   it.each(['isbn', 'constructor'])('says a whole sentence of %s, a label it does not know', (label) => {

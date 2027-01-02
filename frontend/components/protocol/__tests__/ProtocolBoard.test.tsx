@@ -32,7 +32,7 @@ import {ProtocolBody} from '@/components/protocol/ProtocolBody';
 import {useProtocolDocument, type ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {editsOf, type ProtocolRead} from '@/lib/protocol/fields';
 import {protocolKeys} from '@/lib/query-keys/protocol';
-import {createProtocolServer, framesOf, previousRead, protocolReadWith} from '@/test/helpers/protocolFixtures';
+import {createProtocolServer, framesOf, protocolReadWith} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
 
 const LABELS = {
@@ -612,8 +612,8 @@ describe('a board whose review type keeps elements waiting', () => {
     expect(drawn()).toEqual(ALL);
   });
 
-  it('no more_slots: as today', () => {
-    mount({review_type: 'other'}, {...previousRead({labels: LABELS}), needs: [], unknown: 1} as never);
+  it('a type that leaves no element waiting shows them all', () => {
+    mount({review_type: 'other'}, framesOf('other', LABELS));
     expect(drawn()).toEqual(COLUMNS);
     expect(screen.queryByRole('button', {name: 'More details'})).toBeNull();
   });

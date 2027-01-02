@@ -58,9 +58,6 @@ async def test_facts_report_reviewers_sources_and_the_same_counts_as_prisma(
     status, body = await _facts(db_session, scope.project_id)
     assert status == 200
     facts = body["data"]
-    # Kept one release: a page loaded before it reads "not recorded", never "undefined".
-    retired = ("title_abstract_reviewers", "full_text_reviewers", "arbitrators")
-    assert [facts[key] for key in retired] == [None, None, 0]
     assert sum(s["count"] for s in facts["sources"]) == facts["counts"]["identified_total"]
     assert all(s["first_imported"] and s["last_imported"] for s in facts["sources"])
     assert facts["reports_not_retrieved"] == facts["counts"]["reports_not_retrieved"]

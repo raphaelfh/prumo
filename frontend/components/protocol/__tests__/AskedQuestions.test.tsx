@@ -15,7 +15,7 @@ import {VERSIONS_BUTTON_ID} from '@/hooks/protocol/headerFocus';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import type {ProtocolDraft} from '@/services/protocolDraftService';
 import {adoptDraftOwner, clearAllStartText, keepStartText, startTextOf, useDismissedDrafts, useStartTextStore} from '@/stores/protocolStartText';
-import {aDraft, draftState, previousDraftState, type PostAnswer} from '@/test/helpers/protocolDraft';
+import {aDraft, draftState, type PostAnswer} from '@/test/helpers/protocolDraft';
 import {server} from '@/test/mocks/server';
 
 import {box, fillButton, mountDraft, typeIn} from './draftPage';
@@ -694,21 +694,5 @@ describe('one start at a time, said where it was pressed', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Back to the questions'}));
     await title();
     expect(screen.queryByRole('alert')).toBeNull();
-  });
-});
-
-describe('the previous API', () => {
-  it.each([
-    ['the box', {}, () => previousDraftState(), /^Drafts run on Claude Sonnet 5\.6/],
-    ['the wait', {}, () => previousDraftState({draft: aDraft()}), DRAFTING],
-    ['done', {values: {review_title: 'Old'}, empty: false}, () => previousDraftState({draft: aDraft({status: 'done', version: 3, filled: ['review_title']})}), /^Drafted with AI/],
-  ] as const)('the page of today: %s', async (_name, options, state, seen) => {
-    mountDraft({...options, prepare: (f) => (f.state = state())});
-    await screen.findByText(seen);
-    expect(screen.queryByText(READING)).toBeNull();
-    expect(screen.queryByText(WAITING)).toBeNull();
-    expect(screen.queryByRole('heading', {name: TITLE})).toBeNull();
-    expect(screen.queryByRole('button', {name: 'See the questions'})).toBeNull();
-    expect(screen.queryByRole('button', {name: 'Back to the questions'})).toBeNull();
   });
 });

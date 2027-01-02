@@ -61,7 +61,6 @@ def client_as(profile_id: str, db_session: AsyncSession) -> AsyncClient:
             sub=sub,
             email=f"{sub}@integration-test.prumo.local",
             role="authenticated",
-            aal="aal1",
         )
 
     def override_get_supabase() -> MagicMock:
@@ -161,14 +160,14 @@ async def pin_run(
     mode: str = "fast",
     connection_id: str | None = None,
 ) -> None:
-    """Pre-pin the run the way a prior attempt's freeze write would have.
+    """Name the run's engine the way a prior attempt does.
 
     ``mode`` fills both frozen mode fields (the freeze is a request-echo;
     execution truth lives on the section snapshot, never here).
     ``connection_id`` pins a HOST-CONNECTION engine — a plain string, the
     way the JSONB snapshot stores it.
     """
-    await ExtractionRunRepository(db).freeze_engine(
+    await ExtractionRunRepository(db).record_engine(
         run.id,
         LlmTarget(
             provider=provider,

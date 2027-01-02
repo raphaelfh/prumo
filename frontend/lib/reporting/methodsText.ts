@@ -42,9 +42,9 @@ function searchedClause({first_searched_on: first, last_searched_on: last}: Meth
   return `, ${clause}`;
 }
 
-/** Of a searched source, the records that no logged search found; an older server sends no such figure. */
+/** Of a searched source, the records that no logged search found. */
 function unsearchedClause(s: MethodsFacts['sources'][number]): string {
-  const n = s.unsearched_count ?? 0;
+  const n = s.unsearched_count;
   if (!s.first_searched_on || !s.last_searched_on || n === 0) return '';
   if (!s.first_unsearched_import || !s.last_unsearched_import) return fill(t('reporting', 'mUnsearchedUndated'), {n});
   const from = formatLocalDate(s.first_unsearched_import);
@@ -91,8 +91,7 @@ function noRecordsItem(s: MethodsFacts['searches_without_records'][number]): str
 }
 
 function noRecordsLines(facts: MethodsFacts): string[] {
-  // An older server sends no such field.
-  const searches = facts.searches_without_records ?? [];
+  const searches = facts.searches_without_records;
   if (searches.length === 0) return [];
   return [fill(t('reporting', 'mNoRecords'), {list: searches.map(noRecordsItem).join('; ')})];
 }
@@ -105,8 +104,6 @@ function dedupLine(facts: MethodsFacts): string {
     .map((b) => fill(t('reporting', 'mBasis'), {basis: basisLabel(b.basis), n: b.count}))
     .join(', ');
   const line = fill(t('reporting', removed === 1 ? 'mDedupOne' : 'mDedup'), {n: removed, bases});
-  // An older server sends neither figure: say no more than it knows.
-  if (facts.duplicates_by_person === undefined) return line;
   // No version: no rule removed anything.
   if (facts.duplicate_rule_version === null) {
     const m = facts.duplicates_by_person;
@@ -144,17 +141,13 @@ function settledSentence({settled_by_pair: pair, settled_by_other: other}: Phase
   return other > 0 ? fill(t('reporting', 'mSettledOther'), {other: records(other)}) : null;
 }
 
-function decidedAgainSentence(facts: PhaseFacts): string | null {
-  // An older server sends no such field.
-  const n = facts.settled_after_merge ?? 0;
+function decidedAgainSentence({settled_after_merge: n}: PhaseFacts): string | null {
   if (n === 0) return null;
   return n === 1 ? t('reporting', 'mSettledAfterMergeOne') : fill(t('reporting', 'mSettledAfterMerge'), {n});
 }
 
 /** One paragraph per phase; a sentence whose figures are all zero is left out. */
-function phaseLines(facts: PhaseFacts | undefined, opening: string, changed: string): string[] {
-  // Half-done deploy: an older server sends no phase facts.
-  if (!facts) return [];
+function phaseLines(facts: PhaseFacts, opening: string, changed: string): string[] {
   const counted = [
     decidedSentence(facts),
     waitingSentence(facts),
@@ -169,7 +162,7 @@ function phaseLines(facts: PhaseFacts | undefined, opening: string, changed: str
   return sentences.length > 0 ? [sentences.join(' ')] : [];
 }
 
-/** The order of the records at title and abstract. An older server sends no such field. */
+/** The order of the records at title and abstract. */
 function orderLines({sorting}: MethodsFacts): string[] {
   if (!sorting) return [];
   const {answers: all, sorted_answers: sorted, unrecorded, versions} = sorting;
@@ -218,7 +211,8 @@ function retrievalLines(facts: MethodsFacts): string[] {
 }
 
 function externalLines(facts: MethodsFacts): string[] {
-  if (!facts.counts.selected_outside) return [];
+  const n = facts.counts.selected_outside;
+  if (n === 0) return [];
   const list = facts.external_groups
     .map((g) =>
       fill(t('reporting', 'mExternalGroup'), {
@@ -228,7 +222,6 @@ function externalLines(facts: MethodsFacts): string[] {
       }),
     )
     .join('; ');
-  const {selected_outside: n = 0} = facts.counts;
   return [fill(t('reporting', n === 1 ? 'mExternalOne' : 'mExternal'), {n, list})];
 }
 

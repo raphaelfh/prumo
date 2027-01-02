@@ -48,7 +48,6 @@ from tests.integration.helpers.statement_limit import read_within
 #: ``prisma_counts`` on a project with no choice of who decides: two of them ask whether it
 #: has begun, and fourteen are the two of ``by_index`` around each of seven reads.
 PRISMA_STATEMENTS = 29
-BUDGET_MS = 1_500
 
 
 async def _rows(db: AsyncSession, project_id: UUID, *, articles: int) -> list[PrismaSourceCount]:
@@ -969,6 +968,7 @@ async def test_a_large_project_is_read_in_one_statement(db_session: AsyncSession
     }
     assert rows == unanalyzed
     assert len(seen) == 1
+    assert rows == await read_within(db_session, "2s", lambda: identified_by_source(db_session, pid))
 
     with _statements(db_session) as counted:
         await prisma_counts(db_session, pid)
@@ -987,4 +987,3 @@ async def test_a_large_project_is_read_in_one_statement(db_session: AsyncSession
         if node.get("Parent Relationship") == "SubPlan" and node["Actual Loops"] > 1
     ]
     assert looped == []
-    assert plan["Execution Time"] < BUDGET_MS

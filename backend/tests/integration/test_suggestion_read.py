@@ -184,7 +184,6 @@ async def auth_as_profile(
             sub=str(profile_id),
             email="primary@integration-test.prumo.local",
             role="authenticated",
-            aal="aal1",
         )
 
     app.dependency_overrides[get_current_user] = _override
@@ -232,7 +231,6 @@ async def outsider_user(
             sub=str(outsider_id),
             email=email,
             role="authenticated",
-            aal="aal1",
         )
 
     app.dependency_overrides[get_current_user] = _override

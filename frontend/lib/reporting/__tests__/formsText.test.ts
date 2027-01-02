@@ -4,7 +4,7 @@ import {aiUseText} from '@/lib/reporting/aiText';
 import {formLines} from '@/lib/reporting/formsText';
 import type {MethodsFacts} from '@/lib/reporting/methodsText';
 
-type Forms = NonNullable<MethodsFacts['forms']>;
+type Forms = MethodsFacts['forms'];
 type Form = Forms['forms'][number];
 
 const FORM: Form = {
@@ -20,11 +20,12 @@ const FORM: Form = {
   settled_by_other: 3,
   ai_reports: 0,
   ai_models: [],
+  incomplete: 0,
 };
 const TOOL: Form = {...FORM, kind: 'quality_assessment', name: 'PROBAST', versions: [1, 3]};
 const SEEN = "[To complete: whether these people worked without seeing each other's answers.]";
 
-const facts = (forms: Forms | null | undefined, selected_outside = 0) =>
+const facts = (forms: Forms, selected_outside = 0) =>
   ({forms, counts: {selected_outside}, search_term_suggestions: [], term_suggestions: null}) as unknown as MethodsFacts;
 const lines = (...forms: Form[]) => formLines(facts({in_review: 6, forms}));
 /** The line of one extraction form; the other line says what quality still needs. */
@@ -94,11 +95,6 @@ describe('what Methods says of extraction and quality', () => {
     const [split] = formLines(facts({in_review: 7, forms: [FORM]}, 2));
     expect(split).toBe('Reports in the review: 7, of which 5 by screening and 2 selected outside prumo.');
     expect(lines(FORM).join('\n')).not.toContain('selected outside prumo');
-  });
-
-  it.each([[null], [undefined]])('says nothing for an older server that sends %s', (forms) => {
-    expect(formLines(facts(forms))).toEqual([]);
-    expect(aiUseText(facts(forms))).toBeNull();
   });
 });
 

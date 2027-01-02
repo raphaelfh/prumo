@@ -1,6 +1,6 @@
 """Security dependency helpers for evaluation endpoints."""
 
-from uuid import NAMESPACE_URL, UUID, uuid5
+from uuid import UUID
 
 from fastapi import Depends, HTTPException, status
 from sqlalchemy import text
@@ -13,9 +13,6 @@ async def get_current_user_sub(user: CurrentUser) -> UUID:
     try:
         return UUID(user.sub)
     except (TypeError, ValueError):
-        # Keep compatibility with legacy test fixtures that use non-UUID subjects.
-        if isinstance(user.sub, str) and user.sub:
-            return uuid5(NAMESPACE_URL, user.sub)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token subject",

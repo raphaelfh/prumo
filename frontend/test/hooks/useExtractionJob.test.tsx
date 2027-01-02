@@ -10,9 +10,9 @@
  */
 
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {renderHook, waitFor} from '@testing-library/react';
+import {act, renderHook, waitFor} from '@testing-library/react';
 import type {ReactElement, ReactNode} from 'react';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 // Mock the service so we never hit the network.
 vi.mock('@/services/extractionRunService', () => ({
@@ -96,28 +96,27 @@ describe('useExtractionJob', () => {
     await waitFor(() => expect(result.current.isError).toBe(true));
   });
 
-  it('stops polling when status is completed (only one fetch occurs in 50 ms window)', async () => {
-    // Immediately return completed on first fetch.
-    statusMock.mockResolvedValue({ok: true, data: makeStatus('completed')});
+  describe('polling', () => {
+    beforeEach(() => vi.useFakeTimers({shouldAdvanceTime: true}));
+    afterEach(() => vi.useRealTimers());
 
-    const {wrapper} = createWrapper();
-    const {result} = renderHook(() => useExtractionJob('job-1'), {wrapper});
-    await waitFor(() => expect(result.current.data?.status).toBe('completed'));
-    // Record calls after the initial fetch settles.
-    const callCount = statusMock.mock.calls.length;
-    // refetchInterval returns false for terminal status, so no further
-    // automatic refetch should fire within the 50 ms window.
-    await new Promise((r) => setTimeout(r, 50));
-    expect(statusMock.mock.calls.length).toBe(callCount);
-  });
+    it('reads a running job again after 2 s', async () => {
+      statusMock.mockResolvedValue({ok: true, data: makeStatus('running')});
+      const {wrapper} = createWrapper();
+      const {result} = renderHook(() => useExtractionJob('job-1'), {wrapper});
+      await waitFor(() => expect(result.current.data?.status).toBe('running'));
+      expect(statusMock).toHaveBeenCalledTimes(1);
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      expect(statusMock).toHaveBeenCalledTimes(2);
+    });
 
-  it('stops polling when status is failed', async () => {
-    statusMock.mockResolvedValue({ok: true, data: makeStatus('failed', {error: 'oops'})});
-    const {wrapper} = createWrapper();
-    const {result} = renderHook(() => useExtractionJob('job-1'), {wrapper});
-    await waitFor(() => expect(result.current.data?.status).toBe('failed'));
-    const callCount = statusMock.mock.calls.length;
-    await new Promise((r) => setTimeout(r, 50));
-    expect(statusMock.mock.calls.length).toBe(callCount);
+    it.each(['completed', 'failed', 'cancelled'] as const)('stops once the job is %s', async (status) => {
+      statusMock.mockResolvedValue({ok: true, data: makeStatus(status)});
+      const {wrapper} = createWrapper();
+      const {result} = renderHook(() => useExtractionJob('job-1'), {wrapper});
+      await waitFor(() => expect(result.current.data?.status).toBe(status));
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(statusMock).toHaveBeenCalledTimes(1);
+    });
   });
 });

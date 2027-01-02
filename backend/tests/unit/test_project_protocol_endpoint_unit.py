@@ -36,7 +36,7 @@ from app.schemas.protocol import (
     ProtocolVersionRead,
 )
 from app.schemas.protocol_facts import ProtocolCriteriaWrite
-from app.schemas.protocol_mark import ProtocolMarkRequest
+from app.schemas.protocol_mark import ProtocolMarkRequest, ProtocolMarks
 from app.services.exports.protocol.docx_file import Text
 from app.services.protocol_facts_service import facts_of
 from app.services.protocol_page_service import ProtocolConflictError
@@ -66,6 +66,7 @@ def _page(can_edit: bool) -> ProtocolRead:
         revision=0,
         can_edit=can_edit,
         is_empty=True,
+        is_unstarted=True,
         ai_fields=[],
         labels={},
         preview=None,
@@ -73,6 +74,8 @@ def _page(can_edit: bool) -> ProtocolRead:
         screening_began_at=None,
         review_type_chosen=False,
         more_slots=[],
+        marks=ProtocolMarks(last=None, final=None, can_withdraw=False),
+        word=False,
     )
 
 
@@ -103,7 +106,9 @@ def collaborators(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         read=AsyncMock(side_effect=lambda _db, _pid, *, can_edit: _page(can_edit)),
         save=AsyncMock(return_value=_page(True)),
         versions=AsyncMock(
-            return_value=ProtocolVersionPage(items=[], next_before=None, screening_began_at=None)
+            return_value=ProtocolVersionPage(
+                items=[], next_before=None, screening_began_at=None, marks=[]
+            )
         ),
         detail=AsyncMock(return_value=_DETAIL),
         restore=AsyncMock(return_value=_page(True)),

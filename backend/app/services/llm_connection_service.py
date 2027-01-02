@@ -37,7 +37,6 @@ from app.models.llm_connection import LlmConnection
 from app.schemas.llm_connection import (
     LlmConnectionDeleteResult,
     LlmConnectionRead,
-    LlmConnectionUpdateRequest,
     LlmConnectionVerifyResult,
     ProjectConnectionCreateRequest,
     ProviderRead,
@@ -289,64 +288,6 @@ class LlmConnectionService:
             project_id=project_id,
             created_by=created_by,
             payload=payload,
-        )
-
-    async def _update(
-        self, row: LlmConnection | None, payload: LlmConnectionUpdateRequest
-    ) -> LlmConnectionRead:
-        if row is None:
-            raise ConnectionNotFoundError("Connection not found")
-        spec = get_provider(row.provider)
-        assert spec is not None  # CHECK-backed
-        if spec.needs_host:
-            if not payload.base_url:
-                raise ValueError(f"{row.provider} requires a base_url")
-            vetted = (await validate_endpoint_url(payload.base_url)).url
-        else:
-            if payload.base_url is not None:
-                raise ValueError(f"{row.provider} is a hosted provider; no base_url allowed")
-            vetted = None
-        invalidated = vetted != row.base_url or list(payload.allowed_models) != list(
-            row.allowed_models
-        )
-        row.label, row.base_url, row.allowed_models = (
-            payload.label,
-            vetted,
-            list(payload.allowed_models),
-        )
-        if payload.api_key is not None:
-            secret = payload.api_key.get_secret_value()
-            if secret == "" and not spec.key_optional:
-                raise ValueError(f"{row.provider} requires a key; it cannot be cleared")
-            row.encrypted_api_key = None if secret == "" else _encrypt(row.id, secret)
-        if invalidated:
-            row.validation_status, row.capabilities, row.last_validated_at = (
-                "unverified",
-                {},
-                None,
-            )
-        try:
-            await self.db.flush()
-        except IntegrityError as exc:
-            if not violates_constraint(exc, *_IDENTITY_INDEXES):
-                raise
-            raise ValueError(
-                f"A connection labeled {payload.label!r} already exists at this scope"
-            ) from None
-        return (await self._reads([row]))[0]
-
-    async def update_user(
-        self, *, user_id: UUID, connection_id: UUID, payload: LlmConnectionUpdateRequest
-    ) -> LlmConnectionRead:
-        return await self._update(
-            await owned_user_connection(self.db, connection_id, user_id), payload
-        )
-
-    async def update_project(
-        self, *, project_id: UUID, connection_id: UUID, payload: LlmConnectionUpdateRequest
-    ) -> LlmConnectionRead:
-        return await self._update(
-            await owned_project_connection(self.db, connection_id, project_id), payload
         )
 
     async def _delete(self, row: LlmConnection | None) -> LlmConnectionDeleteResult:

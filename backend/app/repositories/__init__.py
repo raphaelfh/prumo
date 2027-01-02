@@ -17,8 +17,6 @@ from app.repositories.extraction_published_state_repository import (
 from app.repositories.extraction_repository import (
     ExtractionEntityTypeRepository,
     ExtractionInstanceRepository,
-    ExtractionTemplateRepository,
-    GlobalTemplateRepository,
 )
 from app.repositories.extraction_reviewer_decision_repository import (
     ExtractionReviewerDecisionRepository,
@@ -41,8 +39,6 @@ __all__ = [
     "ProjectRepository",
     "ProjectMemberRepository",
     # Extraction
-    "ExtractionTemplateRepository",
-    "GlobalTemplateRepository",
     "ExtractionEntityTypeRepository",
     "ExtractionInstanceRepository",
     "ExtractionRunRepository",
@@ -55,5 +51,4 @@ __all__ = [
     "HitlConfigRepository",
     # Integration
     "ZoteroIntegrationRepository",
-    # User API Keys
 ]

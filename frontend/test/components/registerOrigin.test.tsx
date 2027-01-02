@@ -122,14 +122,6 @@ describe('whose concepts the register panel searches', () => {
     await waitFor(() => expect(register.checks).toEqual([{strategy_version: 9, concept_ids: ['Telehealth']}]));
   });
 
-  it('an API without the protocol query: the strategy in Search', async () => {
-    const {protocol, open} = setUp();
-    protocol.query.fail = () => refusal(404, 'NOT_FOUND');
-    open();
-    expect(await box('Telehealth')).toBeInTheDocument();
-    expect((await panel()).getByText(FROM_WORKING)).toBeInTheDocument();
-  });
-
   it('no strategy anywhere: nothing is said of its concepts', async () => {
     const {protocol, strategy, open} = setUp();
     protocol.query.read = protocolQueryRead();

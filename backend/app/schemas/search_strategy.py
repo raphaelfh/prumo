@@ -376,9 +376,7 @@ class StrategyRead(BaseModel):
     query_text: str = Field(description='The PubMed query; "" when there is nothing to search.')
     updated_at: datetime
     updated_by_name: str | None
-    # A factory: the generated type leaves it optional, so an older answer still fits.
-    protocol_fields: ProtocolLimitFields | None = Field(
-        default_factory=lambda: None,
+    protocol_fields: ProtocolLimitFields = Field(
         description="The limits as the protocol would write them.",
     )
 

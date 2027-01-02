@@ -21,17 +21,21 @@ _handler = prisma.get_prisma_counts.__wrapped__
 
 async def test_prisma_handler_returns_counts(monkeypatch: pytest.MonkeyPatch) -> None:
     counts = PrismaCountsRead(
-        identified=[PrismaSourceCount(source="pubmed", count=3)],
+        identified=[PrismaSourceCount(source="pubmed", count=3, unsearched_count=0)],
         identified_total=3,
         duplicates_removed=0,
         records_not_found=1,
         other_removed=0,
         externally_selected=0,
-        externally_selected_groups=[],
+        selected_outside=0,
+        selected_outside_groups=[],
+        screening_began=True,
         screened=3,
         not_yet_screened=0,
         screened_decided=3,
         excluded=1,
+        excluded_by_automation=0,
+        kept_by_automation=0,
         excluded_by_reason=[PrismaReasonCount(reason="Not ML", count=1)],
         excluded_reasons_differ=0,
         excluded_without_reason=0,

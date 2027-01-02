@@ -26,11 +26,9 @@ import {
   type ProtocolRead,
   type ProtocolSectionId,
 } from '@/lib/protocol/fields';
-import {announcesTexts} from '@/lib/protocol/frames';
 
 const keysOf = (section: ProtocolSectionId) => PROTOCOL_KEYS.filter((key) => PROTOCOL_FIELDS[key].section === section);
 const SWITCH_TO_AI: ProtocolFieldKey = 'picots_enabled';
-const PLANNED_AI_USE: ProtocolFieldKey = 'protocol_metadata.planned_ai_use';
 
 type Block = {kind: 'field'; key: ProtocolFieldKey} | {kind: 'column'; column: CriteriaColumn};
 
@@ -111,8 +109,7 @@ export function ProtocolSection({
   const {read} = doc.ledger;
   const headingId = useId();
   const {icon: Icon, title, intro} = PROTOCOL_OUTLINE.find(({id}) => id === section) ?? PROTOCOL_OUTLINE[0];
-  // An API that does not announce it would refuse it: no field, so it is never sent.
-  const keys = keysOf(section).filter((key) => key !== PLANNED_AI_USE || announcesTexts(read));
+  const keys = keysOf(section);
   // Decided once, by what was loaded: a field typed behind "More details" never moves or remounts while
   // the page is open, a save included. It moves on the next visit.
   const [inPage] = useState(() => new Set(filledRare(read, keys)));

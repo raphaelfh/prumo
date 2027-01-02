@@ -35,9 +35,7 @@ class PrismaSourceCount(BaseModel):
     last_imported: datetime | None = Field(
         default=None, description="Latest import of a record of this source; null as above."
     )
-    # Always sent; the factory only makes it optional in the generated type, for an older API.
     unsearched_count: int = Field(
-        default_factory=lambda: 0,
         description="Of `count`, the records that no logged search of this source found.",
     )
     first_unsearched_import: datetime | None = Field(
@@ -93,21 +91,14 @@ class PrismaCountsRead(BaseModel):
         "ruling, and not kept by the AI alone: their part of identified_total, not in other_removed "
         "or not_yet_screened. What the review has from outside is `selected_outside`."
     )
-    # Delete this one the release after this one: a page loaded before it reads it.
-    externally_selected_groups: list[PrismaExternalGroup] = Field(
-        default_factory=list, description="Retired; always empty."
-    )
-    # Always sent; the factories only make them optional in the generated type, for an older API.
     selected_outside: int = Field(
-        default_factory=lambda: 0,
         description="Reports in the review only because they were selected outside prumo: not "
         "excluded, and not included by screening, whatever was answered so far.",
     )
     selected_outside_groups: list[PrismaExternalGroup] = Field(
-        default_factory=list, description="The reports of `selected_outside`."
+        description="The reports of `selected_outside`."
     )
     screening_began: bool = Field(
-        default=True,
         description="False until somebody chose who decides or answered a record; the records "
         "are then counted in other_removed.",
     )
@@ -123,13 +114,10 @@ class PrismaCountsRead(BaseModel):
         "`excluded + sought_for_retrieval`."
     )
     excluded: int
-    # Always sent; the factories only make them optional in the generated type, for an older API.
     excluded_by_automation: int = Field(
-        default_factory=lambda: 0,
         description="Of `excluded`, the records that the AI alone excluded: nobody read them.",
     )
     kept_by_automation: int = Field(
-        default_factory=lambda: 0,
         description="Of `sought_for_retrieval`, the records that the AI alone kept.",
     )
     excluded_by_reason: list[PrismaReasonCount]

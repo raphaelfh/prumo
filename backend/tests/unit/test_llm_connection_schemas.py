@@ -7,7 +7,6 @@ import pytest
 from pydantic import SecretStr, ValidationError
 
 from app.schemas.llm_connection import (
-    LlmConnectionUpdateRequest,
     ProjectConnectionCreateRequest,
     UserConnectionCreateRequest,
 )
@@ -63,11 +62,6 @@ def test_secret_never_appears_in_repr_or_dump() -> None:
     req = UserConnectionCreateRequest(provider="openai", label="x", api_key=SecretStr("sk-real"))
     assert "sk-real" not in repr(req)
     assert "sk-real" not in str(req.model_dump())
-
-
-def test_update_clear_key_is_the_empty_string() -> None:
-    req = LlmConnectionUpdateRequest(label="x", api_key=SecretStr(""))
-    assert req.api_key is not None and req.api_key.get_secret_value() == ""
 
 
 # ---------------------------------------------------------------------------

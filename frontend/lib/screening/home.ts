@@ -104,26 +104,21 @@ export function isNewRecords(
 
 export type Decides = NonNullable<ScreeningConfigRead['title_abstract_decides']>;
 
-const byCount = (count: number): Decides => (count > 1 ? 'two_people' : 'one_person');
-
-/** Who decides, per phase; null while nothing is chosen. An API of before the fields gives counts. */
+/** Who decides, per phase; null while nothing is chosen. */
 export function whoDecides(config: ScreeningConfigRead): {title_abstract: Decides | null; full_text: Decides | null} {
-  const {reviewer_count: ta, full_text_reviewer_count: ft} = config;
-  return {
-    title_abstract: config.title_abstract_decides ?? (ta === null ? null : byCount(ta)),
-    full_text: config.full_text_decides ?? (ft !== null ? byCount(ft) : ta === null ? null : 'none'),
-  };
+  const {title_abstract_decides: titleAbstract, full_text_decides: fullText} = config;
+  return {title_abstract: titleAbstract, full_text: fullText ?? (titleAbstract === null ? null : 'none')};
 }
 
 /** A random check is open: until it ends nothing the AI found is shown to anybody. */
-export const isCheckOpen = (config: ScreeningConfigRead): boolean => config.ai?.title_abstract.checking === true;
+export const isCheckOpen = (config: ScreeningConfigRead): boolean => config.ai.title_abstract.checking;
 
-/** The stored choice: the AI also reads every title/abstract record. An older server sends no such field. */
-export const isAiMatchChosen = (config: ScreeningConfigRead): boolean => config.ai?.title_abstract.match === true;
+/** The stored choice: the AI also reads every title/abstract record. */
+export const isAiMatchChosen = (config: ScreeningConfigRead): boolean => config.ai.title_abstract.match;
 
 /** The stored choice: one person decides, and reads what the AI found before the answer. */
 export const isAiFirstChosen = (config: ScreeningConfigRead): boolean =>
-  isAiMatchChosen(config) && config.ai?.title_abstract.shows === 'before' && whoDecides(config).title_abstract === 'one_person';
+  isAiMatchChosen(config) && config.ai.title_abstract.shows === 'before' && whoDecides(config).title_abstract === 'one_person';
 
 /** A manager let the AI decide alone. */
 export const isAiOnly = (config: ScreeningConfigRead): boolean => whoDecides(config).title_abstract === 'ai_only';

@@ -327,7 +327,7 @@ async def traced(
     real = create_app()
     real.dependency_overrides[get_db] = lambda: db_session
     real.dependency_overrides[get_current_user] = lambda: TokenPayload(
-        sub=str(SEED.primary_profile), email="t@example.com", role="authenticated", aal="aal1"
+        sub=str(SEED.primary_profile), email="t@example.com", role="authenticated"
     )
     with instrument_api(real):
         transport = ASGITransport(app=real, raise_app_exceptions=False)

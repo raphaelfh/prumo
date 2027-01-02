@@ -1,83 +1,13 @@
 """Golden wire-shape tests for the typed response payloads (ADR 0008).
 
-The 9 endpoints that returned ``ApiResponse[dict[str, Any]]`` were given
-concrete Pydantic models on 2026-06-10. These tests pin the wire format
-each model serializes to, so the typing change can never silently alter
-what the frontend receives — the exact drift class the models exist to
-prevent.
+They pin the wire format each model serializes to, so a change of types
+can never silently alter what the frontend receives.
 """
 
-from pydantic import TypeAdapter
-
-from app.schemas.extraction import (
-    BatchSectionResult,
-    SectionExtractionResponseData,
-    SectionOutcome,
-    SingleSectionResult,
-)
 from app.schemas.zotero import (
-    DownloadAttachmentResponse,
     SaveCredentialsResponse,
     TestConnectionResponse,
 )
-
-SECTION_UNION = TypeAdapter(SectionExtractionResponseData)
-
-
-class TestSectionExtractionUnion:
-    def test_discriminates_single_by_mode(self) -> None:
-        parsed = SECTION_UNION.validate_python(
-            {
-                "mode": "single",
-                "extractionRunId": "r1",
-                "suggestionsCreated": 3,
-                "entityTypeId": "et1",
-                "tokensPrompt": 10,
-                "tokensCompletion": 5,
-                "tokensTotal": 15,
-                "durationMs": 12.5,
-            }
-        )
-        assert isinstance(parsed, SingleSectionResult)
-
-    def test_discriminates_batch_and_types_sections(self) -> None:
-        # Items mirror the two raw shapes the service appends today:
-        # a success row (with counters) and a failure row (with error).
-        parsed = SECTION_UNION.validate_python(
-            {
-                "mode": "batch",
-                "extractionRunId": "r1",
-                "totalSections": 2,
-                "successfulSections": 1,
-                "failedSections": 1,
-                "totalSuggestionsCreated": 4,
-                "totalTokensUsed": 99,
-                "durationMs": 100.0,
-                "sections": [
-                    {
-                        "entity_type_id": "et1",
-                        "entity_type_name": "Participants",
-                        "success": True,
-                        "suggestions_created": 4,
-                        "tokens_used": 99,
-                        "skipped": False,
-                    },
-                    {
-                        "entity_type_id": "et2",
-                        "entity_type_name": "Outcome",
-                        "success": False,
-                        "error": "boom",
-                    },
-                ],
-            }
-        )
-        assert isinstance(parsed, BatchSectionResult)
-        assert all(isinstance(item, SectionOutcome) for item in parsed.sections)
-        # Section items stay snake_case on the wire (preserved verbatim
-        # from the pre-typing format).
-        wire = parsed.model_dump(by_alias=True)
-        assert "entity_type_id" in wire["sections"][0]
-        assert wire["sections"][1]["error"] == "boom"
 
 
 class TestZoteroActionWire:
@@ -91,14 +21,3 @@ class TestZoteroActionWire:
         ).model_dump()
         assert wire["success"] is False
         assert wire["problem"] == "key_refused"
-
-    def test_download_attachment_shape(self) -> None:
-        wire = DownloadAttachmentResponse.model_validate(
-            {
-                "base64": "aGk=",
-                "filename": "paper.pdf",
-                "content_type": "application/pdf",
-                "size": 2,
-            }
-        ).model_dump()
-        assert wire["filename"] == "paper.pdf"

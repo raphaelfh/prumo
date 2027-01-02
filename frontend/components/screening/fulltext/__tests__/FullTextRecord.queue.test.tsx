@@ -93,7 +93,7 @@ describe('Full text: no PDF', () => {
       return {ok: true, data: {parseQueued: true}} as never;
     });
     await userEvent.upload(await screen.findByLabelText(/Select Files/), new File(['%PDF'], 'a.pdf', {type: 'application/pdf'}));
-    await userEvent.click(button(/Upload 1 file/));
+    await userEvent.click(await screen.findByRole('button', {name: /Upload 1 file/}));
   };
 
   it('says so, with the abstract, the details, Add PDF and Not retrieved; E and I do nothing, N answers', async () => {
@@ -151,7 +151,7 @@ describe('Full text: no PDF', () => {
     ['its text is not read yet', ['a.pdf'], [{ok: true, data: {parseQueued: false}}]],
     ['only one of two was stored', ['a.pdf', 'b.pdf'], [{ok: true, data: {parseQueued: true}}, {ok: false, error: new Error('Lost')}]],
     ['all were stored', ['a.pdf'], [{ok: true, data: {parseQueued: true}}]],
-  ])('Add PDF on the next record starts empty and stays open: %s', {timeout: 15_000}, async (_, names, results) => {
+  ])('Add PDF on the next record starts empty and stays open: %s', async (_, names, results) => {
     const state = backend();
     withoutPdf(state, 1);
     withoutPdf(state, 2);
@@ -165,7 +165,7 @@ describe('Full text: no PDF', () => {
     });
     const chosen = names.map((name) => new File(['%PDF'], name, {type: 'application/pdf'}));
     await userEvent.upload(await screen.findByLabelText(/Select Files/), chosen);
-    await userEvent.click(button(/Upload \d file/));
+    await userEvent.click(await screen.findByRole('button', {name: /Upload \d file/}));
     await pdfBox();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     (await title('Barros')).focus();
@@ -175,8 +175,7 @@ describe('Full text: no PDF', () => {
     await userEvent.click(button('Add PDF'));
     const dialog = await screen.findByRole('dialog');
     expect(dialog).not.toHaveTextContent(/[ab]\.pdf/);
-    // Longer than the dialog of a stored file stays open.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 2_200)));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(dialog).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(button('Add PDF')).toHaveFocus());

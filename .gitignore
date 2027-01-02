@@ -23,17 +23,11 @@ build/
 !.env.template
 !.env.e2e.example
 
-# Supabase Edge Functions - environment variables
-supabase/functions/.env
-supabase/functions/.env.*
-!supabase/functions/.env.example
-
 # Test files (PDFs and large test data)
 *.pdf
 !docs/**/*.pdf
 !frontend/pdf-viewer/__fixtures__/*.pdf
 !backend/tests/fixtures/**/*.pdf
-supabase/functions/*/tests/*.pdf
 
 # Workspace files
 review-hub.code-workspace

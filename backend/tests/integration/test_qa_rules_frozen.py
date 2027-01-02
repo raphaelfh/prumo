@@ -243,7 +243,7 @@ async def test_landing_gate_uses_pinned_rules(db_session: AsyncSession) -> None:
     pinned = await _pinned_qa_run(db_session)
     landing = ProposalLanding(db_session, user_id=str(SEED.primary_profile), trace_id="frozen")
 
-    _, field_filter = await landing._gate(pinned.run.id, None)
+    _, field_filter = await landing._gate(pinned.run.id)
 
     assert field_filter == llm_field_filter_of(pinned.rules_old)
     assert field_filter != llm_field_filter_of(pinned.rules_new)

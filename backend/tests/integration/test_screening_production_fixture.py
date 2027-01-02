@@ -159,7 +159,6 @@ def _prisma(total: int, **counts: Any) -> dict[str, Any]:
     return {
         "identified": [source],
         "identified_total": total,
-        "externally_selected_groups": [],
         "excluded_by_reason": [],
         "invariant_violations": [],
         **_NO_REPORTS,

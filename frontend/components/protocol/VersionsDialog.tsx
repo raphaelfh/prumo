@@ -365,8 +365,8 @@ function VersionsBody({doc, onOpenChange}: BodyProps) {
   const {labels} = doc.ledger.read;
   const pages = versions.data?.pages ?? [];
   const items = pages.flatMap((page) => page.items);
-  // The previous API sends none. A version's marks come with its page.
-  const marks = pages.flatMap((page) => page.marks ?? []);
+  // A version's marks come with its page.
+  const marks = pages.flatMap((page) => page.marks);
   const entries = versionEntries(items, pages[0]?.screening_began_at ?? null, !versions.hasNextPage, marks.map((mark) => mark.version));
   const [picked, setPicked] = useState<number | null>(null);
   const [opened, setOpened] = useState<number[]>([]);

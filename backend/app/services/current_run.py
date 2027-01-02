@@ -16,7 +16,7 @@ skips it), the project row held first (``hold_for_extraction``):
 
 * ``open_for_session`` — the HITL session's run: the resolved run (a finalized
   one is shown read-only, never forked), else a new one;
-* ``resolve_or_create_extract`` — standalone AI extraction's run: the live run,
+* ``resolve_or_create_extract`` — the run of an AI request that names none: the live run,
   else a new one; a live run in consensus, or a finalized run, is refused with
   the run-write oracle's ``RunWriteError(reason="stage")``.
 """
@@ -134,19 +134,15 @@ class CurrentRunResolver:
         article_id: UUID,
         template_id: UUID,
         user_id: UUID,
-        parameters: dict[str, Any] | None = None,
     ) -> tuple[ExtractionRun, bool]:
-        """The live run in EXTRACT for standalone AI extraction, created only
+        """The live run in EXTRACT for an AI request that names none, created only
         when the coordinate has none (cancelled runs do not count) — AI work
         lands on the run the reviewer is editing instead of forking a shadow
         run. A live run in CONSENSUS is refused (``RunWriteError``, reason
         ``stage``): adjudication accepts no new AI proposals. A FINALIZED run
         is refused the same way: forking past it would silently abandon its
         published values, so AI extraction waits until it is reopened.
-
-        ``created=True`` → the caller owns the run's lifecycle
-        (start/complete/fail); ``created=False`` → session-owned, hands off.
-        """
+        ``created`` is True only for a new row."""
         await RunLifecycleService(self.db).hold_article(
             project_id=project_id, article_id=article_id
         )
@@ -163,7 +159,7 @@ class CurrentRunResolver:
             )
         if run is None:
             return await self._create_in_extract(
-                project_id, article_id, template_id, user_id, parameters
+                project_id, article_id, template_id, user_id, None
             ), True
         if run.stage == ExtractionRunStage.CONSENSUS.value:
             raise RunWriteError(

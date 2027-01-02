@@ -14,13 +14,11 @@ from app.api.v1.endpoints.project_connections import (
     create_project_connection,
     delete_project_connection,
     list_project_connections,
-    update_project_connection,
     verify_project_connection,
 )
 from app.core.net_guard import EndpointUrlError
 from app.schemas.llm_connection import (
     LlmConnectionDeleteResult,
-    LlmConnectionUpdateRequest,
     ProjectConnectionCreateRequest,
 )
 from app.services.llm_connection_service import ConnectionNotFoundError
@@ -29,7 +27,6 @@ _EP = "app.api.v1.endpoints.project_connections"
 _create = getattr(create_project_connection, "__wrapped__", create_project_connection)
 _list = getattr(list_project_connections, "__wrapped__", list_project_connections)
 _delete = getattr(delete_project_connection, "__wrapped__", delete_project_connection)
-_update = getattr(update_project_connection, "__wrapped__", update_project_connection)
 _verify = getattr(verify_project_connection, "__wrapped__", verify_project_connection)
 
 
@@ -66,24 +63,6 @@ async def test_delete_commits_and_wraps_the_typed_result() -> None:
     service.delete_project.assert_awaited_once_with(project_id=project_id, connection_id=cid)
     db.commit.assert_awaited_once()
     db.rollback.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_update_maps_value_error_to_400() -> None:
-    project_id, cid, manager_id, db = uuid4(), uuid4(), uuid4(), AsyncMock()
-    body = LlmConnectionUpdateRequest(label="x")
-    service = MagicMock()
-    service.update_project = AsyncMock(side_effect=ValueError("already exists"))
-    with (
-        patch(f"{_EP}.LlmConnectionService", return_value=service),
-        pytest.raises(HTTPException) as exc,
-    ):
-        await _update(project_id, cid, body, _req(), db, manager_id)
-    assert exc.value.status_code == 400
-    service.update_project.assert_awaited_once_with(
-        project_id=project_id, connection_id=cid, payload=body
-    )
-    db.rollback.assert_awaited_once()
 
 
 @pytest.mark.asyncio

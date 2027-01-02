@@ -38,7 +38,6 @@ async def auth_as_profile(db_session: AsyncSession) -> AsyncGenerator[UUID, None
             sub=str(profile_id),
             email="primary@integration-test.prumo.local",
             role="authenticated",
-            aal="aal1",
         )
 
     app.dependency_overrides[get_current_user] = _override
@@ -73,7 +72,7 @@ async def outsider_user(db_session: AsyncSession) -> AsyncGenerator[UUID, None]:
     await db_session.flush()
 
     async def _override() -> TokenPayload:
-        return TokenPayload(sub=str(outsider_id), email=email, role="authenticated", aal="aal1")
+        return TokenPayload(sub=str(outsider_id), email=email, role="authenticated")
 
     app.dependency_overrides[get_current_user] = _override
     try:

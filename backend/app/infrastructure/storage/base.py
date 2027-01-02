@@ -112,20 +112,6 @@ class StorageAdapter(ABC):
                 failed.append(path)
         return failed
 
-    @abstractmethod
-    async def exists(self, bucket: str, path: str) -> bool:
-        """
-        Check whether a file exists.
-
-        Args:
-            bucket: Bucket name.
-            path: File path.
-
-        Returns:
-            True if it exists.
-        """
-        pass
-
     async def object_size(self, bucket: str, path: str) -> int | None:
         """
         Size in bytes of the exact object as storage reports it, or None if it does not exist.
@@ -166,20 +152,6 @@ class StorageAdapter(ABC):
                 answer, or the listing never ends.
         """
         raise NotImplementedError
-
-    @abstractmethod
-    async def get_public_url(self, bucket: str, path: str) -> str:
-        """
-        Get the public URL of a file.
-
-        Args:
-            bucket: Bucket name.
-            path: File path.
-
-        Returns:
-            Public URL for access.
-        """
-        pass
 
     @abstractmethod
     async def get_signed_url(

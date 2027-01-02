@@ -31,7 +31,7 @@ import {
   useDismissedDrafts,
   useStartTextStore,
 } from '@/stores/protocolStartText';
-import {aDraft, anAgain, draftState, previousDraftState, serveDraft} from '@/test/helpers/protocolDraft';
+import {aDraft, anAgain, draftState, serveDraft} from '@/test/helpers/protocolDraft';
 import {createProtocolServer} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
 
@@ -296,7 +296,7 @@ describe('what a start sends', () => {
     return {fake, queryClient, hook, send};
   }
 
-  it('sends kind only to an API that asks', async () => {
+  it('sends how the text is meant, also before the state was read', async () => {
     keepStartText('p1', IDEA);
     const asking = await page((fake) => (fake.post = {status: 429}));
     expect(await asking.send()).toEqual({text: IDEA, request_id: expect.any(String), kind: 'ask'});
@@ -304,22 +304,11 @@ describe('what a start sends', () => {
 
     clearAllStartText();
     keepStartText('p1', IDEA);
-    const previous = await page((fake) => {
-      fake.state = previousDraftState();
-      fake.post = {status: 429};
-    });
-    const first = await previous.send();
-    expect(Object.keys(first).sort()).toEqual(['request_id', 'text']);
-    // Kept as a draft, so own words are the same request there.
-    expect((await previous.send({own: true})).request_id).toBe(first.request_id);
-
-    clearAllStartText();
-    keepStartText('p1', IDEA);
     const unread = await page((fake) => {
       fake.failReads = true;
       fake.post = {status: 429};
     });
-    expect(Object.keys(await unread.send()).sort()).toEqual(['request_id', 'text']);
+    expect(await unread.send()).toEqual({text: IDEA, request_id: expect.any(String), kind: 'ask'});
   });
 
   it('one id per text, kind and choice', () => {

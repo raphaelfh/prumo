@@ -1,9 +1,8 @@
 /**
  * The header's Export menu in a real browser, on the real API and database: the Word file by
  * keyboard alone, the unsaved question, a download that fails and one that fails late, a reviewer
- * and an outsider, the previous API, the bar where it folds by mouse and by touch, and a phone.
- * Answered here: the failures of the Word route, what the previous API leaves out, the longest
- * label and the draft. Every test makes its own project.
+ * and an outsider, the bar where it folds by touch, and a phone.
+ * Answered here: the failures of the Word route and the longest label. Every test makes its own project.
  *
  * Runs in `local-ui`.
  */
@@ -14,17 +13,12 @@ import { expect, test, type Download, type Locator, type Page, type Route } from
 import { protocolExport } from "../../lib/copy/protocolExport";
 import { protocolFinal } from "../../lib/copy/protocolFinal";
 import { authHeaders } from "../_fixtures/api";
-import { loginViaUi, loginViaUiAs } from "../_fixtures/auth";
+import { loginViaUiAs } from "../_fixtures/auth";
 import {
   ALERT,
-  box,
-  draftButton,
-  draftRoute,
   type Fields,
-  finishDraft,
   MENU,
   onlyThisMachine,
-  openProtocol,
   PAGE,
   saveFields,
   setTheme,
@@ -34,9 +28,9 @@ import {
 import { createTraceId, loadE2EEnv } from "../_fixtures/env";
 import { FIXTURE_PASSWORD, REVIEWER_B_EMAIL, REVIEWER_C_EMAIL } from "../_fixtures/fixture-ids";
 import { arrowDownTo } from "../_fixtures/keyboard";
-import { createProject, made, removeMade, uniqueName } from "../_fixtures/new-project";
+import { made, removeMade } from "../_fixtures/new-project";
 import { expectFitsPhone, settled, touchPage } from "../_fixtures/phone";
-import { goToSearchView, mark, openProtocolOf, savedProject, saveOnPage, stored, touchProject, windowOf } from "../_fixtures/protocol-final";
+import { mark, openProtocolOf, savedProject, saveOnPage, touchProject, windowOf } from "../_fixtures/protocol-final";
 import { barFaults, setBarWidth } from "../_fixtures/top-bar";
 
 const BASE: Fields = {
@@ -210,23 +204,6 @@ test.describe("The Export menu and the Word file", () => {
     expect(answer.status()).toBe(403);
   });
 
-  test("against the previous API the menu holds its two items, and a draft and a save work", async ({ page }) => {
-    const server = await draftRoute(page, { word: false });
-    const token = await loginViaUi(page);
-    const projectId = await createProject(page, uniqueName("word previous"));
-    await openProtocol(page);
-    await box(page).fill("telehealth diabetes");
-    await draftButton(page).click();
-    await expect.poll(() => server.posts.length).toBe(1);
-    await finishDraft(page, server, token, projectId);
-    await expect(title(page)).toHaveValue("Drafted title");
-    await title(page).fill("Saved against the previous API");
-    await saveOnPage(page);
-    expect((await stored({ page, token, projectId })).document.review_title).toBe("Saved against the previous API");
-    await exportButton(page).click();
-    await expect(page.getByRole("menuitem")).toHaveText([protocolExport.copyProspero, protocolExport.exportMd]);
-  });
-
   /** Where the caret is, whatever holds it. */
   const focused = (dialog: Locator) => expect(dialog, "the dialog itself has the focus").toBeFocused();
 
@@ -326,83 +303,64 @@ test.describe("The Export menu and the Word file", () => {
   const DOWN = [...WIDTHS].reverse();
 
   /** The bar at each width; the page's name is whole from 400 px up. */
-  async function sweep(page: Page, state: string, section = "Protocol", widths: number[] = DOWN): Promise<void> {
-    for (const width of widths) {
+  async function sweep(page: Page, state: string): Promise<void> {
+    for (const width of DOWN) {
       const where = `${state}, a bar of ${width}px`;
       await setBarWidth(page, width);
       await expect(exportButton(page), where).toBeVisible();
-      expect(await barFaults(page, width < 400 ? {} : { section }), where).toEqual([]);
+      expect(await barFaults(page, width < 400 ? {} : { section: "Protocol" }), where).toEqual([]);
     }
   }
 
-  for (const input of ["mouse", "touch"] as const) {
-    // By mouse, only what `protocol-final.ui.e2e.ts` does not sweep.
-    const touch = input === "touch";
-    const states = touch ? "a manager with changes and unsaved edits, the longest texts, the previous API, a reader" : "the previous API";
-    test(`the bar holds Export from 328 to 1440 by ${input}: ${states}`, async ({ page, browser }) => {
-      // By touch five states of 35 widths, by mouse one: under a minute and a half, with room.
-      test.setTimeout(touch ? 240_000 : 120_000);
-      const target = input === "touch" ? await touchPage(browser, 1280, 800) : page;
-      const seat = await savedProject(target, "word bar", BASE);
-      expect(await target.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(input === "touch");
-      target.on("dialog", (dialog) => void dialog.accept());
-      await mark(seat, "final");
-      await saveFields(target, seat.token, seat.projectId, { condition_studied: "Type 2 diabetes" });
-      const fill = () => title(target).fill("Unsaved title");
+  test("the bar holds Export from 328 to 1440 by touch: a manager with changes and unsaved edits, the longest texts, a reader", async ({ browser }) => {
+    // Four states of 35 widths: under a minute and a half, with room.
+    test.setTimeout(240_000);
+    const target = await touchPage(browser, 1280, 800);
+    const seat = await savedProject(target, "word bar", BASE);
+    expect(await target.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+    target.on("dialog", (dialog) => void dialog.accept());
+    await mark(seat, "final");
+    await saveFields(target, seat.token, seat.projectId, { condition_studied: "Type 2 diabetes" });
+    const fill = () => title(target).fill("Unsaved title");
 
-      // Each answer in turn, over what the real API says.
-      let change: (data: Record<string, any>) => void = () => {};
-      await readAs(target, (data) => change(data));
-      const open = async () => {
-        await openProtocolOf(seat);
-        await fill();
-      };
-      const nothingMissing = (data: Record<string, any>) => {
-        data.version = 100;
-        for (const need of data.needs) need.missing = false;
-      };
-      const twelve = (data: Record<string, any>) => data.needs.slice(0, 12).map((need: { key: string }) => need.key);
+    // Each answer in turn, over what the real API says.
+    let change: (data: Record<string, any>) => void = () => {};
+    await readAs(target, (data) => change(data));
+    const open = async () => {
+      await openProtocolOf(seat);
+      await fill();
+    };
+    const nothingMissing = (data: Record<string, any>) => {
+      data.version = 100;
+      for (const need of data.needs) need.missing = false;
+    };
+    const twelve = (data: Record<string, any>) => data.needs.slice(0, 12).map((need: { key: string }) => need.key);
 
-      if (touch) {
-        await open();
-        await sweep(target, "final with changes, something missing");
-      }
-      change = (data) => {
-        nothingMissing(data);
-        Object.assign(data.marks.final, { version: 100, changed: twelve(data) });
-      };
-      await open();
-      await expect(target.locator("#protocol-final-label")).toHaveText(/^Final · v100 · .+ · 12 changes since$/);
-      if (touch) await sweep(target, "the longest label");
-      // A window of 1280 with the sidebar open: the label is on the bar.
-      await target.setViewportSize({ width: 1280, height: 800 });
-      await settled(target);
-      await expect(target.locator("#protocol-final-label")).toBeVisible();
-      // As the API before the final mark and the Word file answers, and as the one before the Word file.
-      change = (data) => {
-        nothingMissing(data);
-        delete data.marks;
-        delete data.word;
-      };
-      await open();
-      await sweep(target, "the previous API, a long version label");
-      await open();
-      await goToSearchView(target);
-      await sweep(target, "the previous API, in Search", "Search");
-      if (!touch) return;
-      change = (data) => {
-        nothingMissing(data);
-        data.marks.final = null;
-      };
-      await open();
-      await sweep(target, "not final, nothing missing");
+    await open();
+    await sweep(target, "final with changes, something missing");
+    change = (data) => {
+      nothingMissing(data);
+      Object.assign(data.marks.final, { version: 100, changed: twelve(data) });
+    };
+    await open();
+    await expect(target.locator("#protocol-final-label")).toHaveText(/^Final · v100 · .+ · 12 changes since$/);
+    await sweep(target, "the longest label");
+    // A window of 1280 with the sidebar open: the label is on the bar.
+    await target.setViewportSize({ width: 1280, height: 800 });
+    await settled(target);
+    await expect(target.locator("#protocol-final-label")).toBeVisible();
+    change = (data) => {
+      nothingMissing(data);
+      data.marks.final = null;
+    };
+    await open();
+    await sweep(target, "not final, nothing missing");
 
-      const window = await touchPage(browser, 1280, 800);
-      const { page: reader } = await windowOf(window, seat.projectId, REVIEWER_C_EMAIL, "reviewer");
-      await expect(reader.getByText("Only project managers can edit the protocol.")).toBeVisible();
-      await sweep(reader, "a reader, final with changes");
-    });
-  }
+    const window = await touchPage(browser, 1280, 800);
+    const { page: reader } = await windowOf(window, seat.projectId, REVIEWER_C_EMAIL, "reviewer");
+    await expect(reader.getByText("Only project managers can edit the protocol.")).toBeVisible();
+    await sweep(reader, "a reader, final with changes");
+  });
 
   test("a phone in light and dark: the bar, the open menu and both states of the dialog fit, 44px targets, axe", async ({ browser }) => {
     test.setTimeout(180_000);

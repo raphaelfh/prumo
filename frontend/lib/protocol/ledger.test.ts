@@ -2,25 +2,12 @@ import {describe, expect, it} from 'vitest';
 
 import {protocolReadWith} from '@/test/helpers/protocolFixtures';
 import {applyEdits, readValue, type Edits} from './fields';
-import {adopt, editsIn, editsOutsideSearches, holdsDraftBack, isUnstarted, keep, newLedger, rebase, refuse, saveBody, settle} from './ledger';
+import {adopt, editsIn, editsOutsideSearches, holdsDraftBack, keep, newLedger, rebase, refuse, saveBody, settle} from './ledger';
 
 const FUNDING = 'protocol_metadata.funding';
 
 const at = (base: number, values: Record<string, string> = {}) =>
   protocolReadWith(values, {base_version: base, version: base});
-
-describe('isUnstarted', () => {
-  it.each([
-    [true, false, true],
-    [false, true, false],
-    [undefined, true, true],
-    [undefined, false, false],
-    [null, true, true],
-    [null, false, false],
-  ])('is_unstarted %s with is_empty %s is %s', (is_unstarted, is_empty, expected) => {
-    expect(isUnstarted(protocolReadWith({}, {is_unstarted, is_empty}))).toBe(expected);
-  });
-});
 
 describe('editsOutsideSearches', () => {
   it.each<[string, Edits, boolean]>([

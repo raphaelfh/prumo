@@ -71,8 +71,6 @@ make urls
 | <http://localhost:8000/api/v1/docs> | OpenAPI / Swagger UI |
 | <http://127.0.0.1:54323> | Supabase Studio |
 
-For manual setup without `make`, see [CONTRIBUTING](.github/CONTRIBUTING.md).
-
 ## 🌟 Features
 
 - **Article management**
@@ -91,13 +89,13 @@ For manual setup without `make`, see [CONTRIBUTING](.github/CONTRIBUTING.md).
   Risk-of-bias appraisal with PROBAST, PROBAST+AI and QUADAS-2, independent reviewers, blind reviews, and an explicit consensus step before a result is published.
 
 - **AI-assisted proposals**
-  Field-level suggestions from OpenAI and Anthropic models using your own API keys — always a proposal a human accepts or rejects, never a silent write.
+  Field-level suggestions from OpenAI, Anthropic, Google, and Ollama models using your own API keys — always a proposal a human accepts or rejects, never a silent write.
 
 - **Grounded citations**
   Every AI suggestion carries the passage it came from, highlighted in the source document, so a reviewer can check the claim in one click.
 
 - **PDF viewer**
-  Integrated reader with search, annotations, and side-by-side extraction against the article text.
+  Integrated reader with search and side-by-side extraction against the article text.
 
 - **Batch processing**
   Process many articles and assessment items in parallel through Celery workers.
@@ -134,7 +132,7 @@ The app schema is owned by Alembic (`backend/alembic/versions/`); the
 Typed end to end: TypeScript strict on the frontend, Pydantic v2 and
 SQLAlchemy 2.0 async on the backend, with row-level security enforcing
 project-scoped access in Postgres. Tests are pytest, Vitest, and Playwright
-(E2E + accessibility + visual).
+(E2E + accessibility).
 
 ## 🗂️ Repo layout
 

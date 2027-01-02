@@ -31,7 +31,7 @@ settleRequestsBetweenTests();
 stopAnswerClock();
 
 const ai = (shows: 'before' | 'after') =>
-  ({ai: {title_abstract: {match: true, shows}}, exclusion_reasons: ['Animal study']}) as Partial<ScreeningConfigRead>;
+  ({ai: {title_abstract: {match: true, shows, checking: false, accepted: false}}, exclusion_reasons: ['Animal study']}) as Partial<ScreeningConfigRead>;
 const FIRST = config({...ONE, ...ai('before')});
 const AFTER = config({...ONE, ...ai('after')});
 const CRITERIA = {inclusion: ['Adults', 'Randomised trial']};

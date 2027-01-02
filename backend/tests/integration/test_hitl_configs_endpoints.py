@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import TokenPayload, get_current_user
 from app.main import app
 from tests.integration.conftest import SEED
+from tests.integration.helpers.template_fixtures import fresh_charms
 
 
 async def _delete_existing_configs(
@@ -73,7 +74,6 @@ async def manager_project(
             sub=str(manager_id),
             email="manager@example.com",
             role="authenticated",
-            aal="aal1",
         )
 
     app.dependency_overrides[get_current_user] = override_get_current_user
@@ -242,7 +242,6 @@ async def test_non_manager_cannot_write(
             sub=str(reviewer),
             email="reviewer@example.com",
             role="authenticated",
-            aal="aal1",
         )
 
     app.dependency_overrides[get_current_user] = override_get_current_user
@@ -341,22 +340,12 @@ async def test_template_endpoint_404_when_template_belongs_to_other_project(
     manager_project: tuple[UUID, UUID, UUID],
 ) -> None:
     project_id, _, _ = manager_project
-    other_template = (
-        await db_session.execute(
-            text(
-                """
-                SELECT id FROM public.project_extraction_templates
-                WHERE project_id <> :pid
-                LIMIT 1
-                """
-            ),
-            {"pid": str(project_id)},
-        )
-    ).scalar()
-    if other_template is None:
-        pytest.skip("Need a template owned by a different project")
+    _, other_template, _ = await fresh_charms(db_session)
+    url = f"/api/v1/projects/{project_id}/templates/{other_template}/hitl-config"
 
-    res = await db_client.get(
-        f"/api/v1/projects/{project_id}/templates/{other_template}/hitl-config"
-    )
-    assert res.status_code == 404, res.text
+    for res in (
+        await db_client.get(url),
+        await db_client.put(url, json={"reviewer_count": 2, "consensus_rule": "majority"}),
+        await db_client.delete(url),
+    ):
+        assert res.status_code == 404, f"{res.request.method}: {res.text}"

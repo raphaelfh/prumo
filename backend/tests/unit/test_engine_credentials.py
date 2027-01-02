@@ -14,7 +14,6 @@ from app.schemas.llm_target import LlmTarget
 from app.services.engine_credentials import (
     EngineCredentials,
     assert_engine_ready,
-    rekey_for_adopted_engine,
     resolve_engine_credentials,
 )
 from app.services.llm_connection_service import (
@@ -224,46 +223,6 @@ def test_repr_never_prints_the_key() -> None:
     assert "sk-secret" not in repr(creds) and "<redacted>" in repr(creds)
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("keyed_for", "current_cid", "engine_cid", "expect_rekey"),
-    [
-        ("openai", None, None, False),
-        ("openai", None, _CID_C, True),
-        ("openai_compatible", _CID_A, _CID_B, True),
-        ("openai_compatible", _CID_A, _CID_A, False),
-        (None, None, None, False),
-        (None, _CID_A, _CID_A, True),
-    ],
-)
-async def test_rekey_identity_is_provider_plus_connection(
-    monkeypatch: pytest.MonkeyPatch,
-    keyed_for: str | None,
-    current_cid: str | None,
-    engine_cid: str | None,
-    expect_rekey: bool,
-) -> None:
-    asked = _stub_ladder(monkeypatch, ResolvedKey("k", KeyScope.USER_BYOK))
-    _stub_guard(monkeypatch, _row(uuid4()))
-    _stub_decrypt(monkeypatch, "k")
-    provider = "openai_compatible" if engine_cid else "openai"
-    result = await rekey_for_adopted_engine(
-        object(),
-        user_id=_USER,
-        project_id=_PROJECT,
-        engine=LlmTarget(provider=provider, model="m", connection_id=engine_cid),
-        current=EngineCredentials(
-            api_key="old",
-            key_scope=KeyScope.USER_BYOK,
-            base_url=None,
-            connection_id=current_cid,
-            output_mode=None,
-        ),
-        keyed_for=keyed_for,
-    )
-    assert (result is not None) is expect_rekey, asked
-
-
 def test_legacy_pinned_snapshot_with_endpoint_id_validates() -> None:
     """§7.4 read tolerance: nothing writes ``endpoint_id`` again; old pins read."""
     target = LlmTarget.model_validate(
@@ -359,27 +318,3 @@ async def test_refused_deployment_key_leaves_the_engine_keyless(
 
     assert (refused.api_key, refused.key_scope) == (None, None)
     assert (default.api_key, default.key_scope) == ("sk-test", KeyScope.GLOBAL_SERVICE)
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("allow", [False, True], ids=["refused", "default"])
-async def test_rekey_forwards_the_deployment_key_flag(
-    monkeypatch: pytest.MonkeyPatch, allow: bool
-) -> None:
-    seen: list[bool] = []
-
-    async def spy(_session: Any, *, allow_global: bool = True, **_kw: Any) -> None:
-        seen.append(allow_global)
-        return None
-
-    monkeypatch.setattr(ec, "resolve_provider_key", spy)
-    await rekey_for_adopted_engine(
-        object(),
-        user_id=_USER,
-        project_id=_PROJECT,
-        engine=LlmTarget(provider="anthropic", model="m"),
-        current=EngineCredentials(None, None, None, None, None),
-        keyed_for="openai",
-        allow_global_key=allow,
-    )
-    assert seen == [allow]

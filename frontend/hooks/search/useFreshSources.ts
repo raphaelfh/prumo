@@ -62,19 +62,18 @@ export function useFreshSources(projectId: string): FreshSources {
 
   // Not `isFetching`: the polling of an import asks nothing about a run, and turns nothing off.
   const failed = sources.error !== null || searches.isError;
-  const answered = sources.answered && searches.data !== undefined;
+  const answered = sources.read !== null && searches.data !== undefined;
   return {sources, searches, state: asking ? 'asking' : failed ? 'failed' : answered ? 'fresh' : 'asking', ask};
 }
 
 /**
  * Both as they are now, for a press. What is on its way is dropped first, so no answer older than the
- * press is used. A server without the protocol's query gives `read: null`. After any other failure it
- * says which of the two failed, once both have ended.
+ * press is used. After a failure it says which of the two failed, once both have ended.
  */
 export async function readAgain(
   client: QueryClient,
   projectId: string,
-): Promise<{read: ProtocolQueryRead | null; searches: SearchRow[]} | {unread: SourcesUnread}> {
+): Promise<{read: ProtocolQueryRead; searches: SearchRow[]} | {unread: SourcesUnread}> {
   const protocol = sourcesQueryOptions(projectId);
   const list = searchesQueryOptions(projectId);
   await Promise.all([

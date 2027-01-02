@@ -5,14 +5,11 @@ Error Handler Unit Tests.
 from fastapi import status
 
 from app.core.error_handler import (
-    AIExtractionError,
     AppError,
-    AuthenticationError,
     AuthorizationError,
     ConflictError,
     ExternalServiceError,
     NotFoundError,
-    PDFProcessingError,
     RateLimitError,
     ValidationError,
 )
@@ -86,14 +83,6 @@ class TestValidationError:
 class TestAuthErrors:
     """Tests for authentication/authorization errors."""
 
-    def test_authentication_error(self) -> None:
-        """Test AuthenticationError."""
-        error = AuthenticationError()
-
-        assert error.code == "AUTHENTICATION_ERROR"
-        assert error.status_code == status.HTTP_401_UNAUTHORIZED
-        assert error.message == "Authentication required"
-
     def test_authorization_error(self) -> None:
         """Test AuthorizationError."""
         error = AuthorizationError()
@@ -145,32 +134,3 @@ class TestExternalServiceError:
         assert error.status_code == status.HTTP_502_BAD_GATEWAY
         assert "OpenAI" in error.message
         assert error.details["service"] == "OpenAI"
-
-
-class TestPDFProcessingError:
-    """Tests for PDFProcessingError."""
-
-    def test_pdf_processing_error(self) -> None:
-        """Test PDFProcessingError creation."""
-        error = PDFProcessingError(
-            message="PDF corrompido",
-            details={"page": 5},
-        )
-
-        assert error.code == "PDF_PROCESSING_ERROR"
-        assert error.status_code == status.HTTP_400_BAD_REQUEST
-
-
-class TestAIExtractionError:
-    """Tests for AIExtractionError."""
-
-    def test_ai_extraction_error(self) -> None:
-        """Test AIExtractionError creation."""
-        error = AIExtractionError(
-            message="Extraction failed",
-            model="gpt-4o-mini",
-        )
-
-        assert error.code == "AI_EXTRACTION_ERROR"
-        assert error.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
-        assert error.details["model"] == "gpt-4o-mini"

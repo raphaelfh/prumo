@@ -135,7 +135,7 @@ describe('useSuggestions', () => {
       act(() => focusManager.setFocused(false));
       act(() => focusManager.setFocused(true));
       await waitFor(() => expect(api.reads).toBe(reads));
-      await settle();
+      await waitFor(() => expect(hook.client.isFetching()).toBe(0));
     }
     expect(hook.result.current.loadError).toBeNull();
   });

@@ -7,15 +7,14 @@ import {grouped, reports, versionsText} from '@/lib/reporting/counts';
 import {fill} from '@/lib/reporting/fill';
 import type {MethodsFactsRead} from '@/services/reportingService';
 
-type Form = NonNullable<MethodsFactsRead['forms']>['forms'][number];
+type Form = MethodsFactsRead['forms']['forms'][number];
 
 const KINDS = [
   ['extraction', 'mFormExtraction', 'mFormExtractionGap'],
   ['quality_assessment', 'mFormQuality', 'mFormQualityGap'],
 ] as const;
 
-/** An older server sends no such count. */
-function incompleteSentences({incomplete = 0}: Form): string[] {
+function incompleteSentences({incomplete}: Form): string[] {
   if (incomplete === 0) return [];
   return [fill(t('reporting', incomplete === 1 ? 'mFormIncompleteOne' : 'mFormIncomplete'), {n: grouped(incomplete)})];
 }
@@ -57,10 +56,9 @@ function differenceSentences(form: Form): string[] {
 
 /** One line per form; a kind without one leaves its gap, once the review has reports. */
 export function formLines({forms: facts, counts}: MethodsFactsRead): string[] {
-  // An older server sends no such field.
-  if (!facts || facts.in_review === 0) return [];
+  if (facts.in_review === 0) return [];
   const {in_review: total} = facts;
-  const {selected_outside: outside = 0} = counts;
+  const {selected_outside: outside} = counts;
   // Two figures of the diagram make up the total of the sentences below.
   const split =
     outside === 0

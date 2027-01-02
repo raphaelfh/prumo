@@ -75,17 +75,6 @@ class ValidationError(AppError):
         )
 
 
-class AuthenticationError(AppError):
-    """Authentication error."""
-
-    def __init__(self, message: str = "Authentication required"):
-        super().__init__(
-            code="AUTHENTICATION_ERROR",
-            message=message,
-            status_code=status.HTTP_401_UNAUTHORIZED,
-        )
-
-
 class AuthorizationError(AppError):
     """Authorization error."""
 
@@ -143,39 +132,6 @@ class ExternalServiceError(AppError):
             message=f"{service}: {message}",
             status_code=status.HTTP_502_BAD_GATEWAY,
             details={"service": service, **(details or {})},
-        )
-
-
-class PDFProcessingError(AppError):
-    """Error while processing a PDF."""
-
-    def __init__(
-        self,
-        message: str,
-        details: dict[str, Any] | None = None,
-    ):
-        super().__init__(
-            code="PDF_PROCESSING_ERROR",
-            message=message,
-            status_code=status.HTTP_400_BAD_REQUEST,
-            details=details,
-        )
-
-
-class AIExtractionError(AppError):
-    """Error during AI extraction."""
-
-    def __init__(
-        self,
-        message: str,
-        model: str | None = None,
-        details: dict[str, Any] | None = None,
-    ):
-        super().__init__(
-            code="AI_EXTRACTION_ERROR",
-            message=message,
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            details={"model": model, **(details or {})},
         )
 
 

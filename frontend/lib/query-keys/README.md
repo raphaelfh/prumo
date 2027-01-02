@@ -2,7 +2,7 @@
 
 Single source of truth for every `queryKey` used in TanStack Query hooks. Every `useQuery({ queryKey: [...] })` call site must source its key from one of the namespace files here — never from a literal array embedded inline at the call site.
 
-One exception: run-scoped keys are `runsKeys` in `frontend/hooks/runs/types.ts`. `runsKeys.detail(runId)` is the run view `useRun` reads; there is no second run-detail key here.
+One exception: run-scoped keys are `runsKeys` in `frontend/hooks/runs/types.ts`. `runsKeys.detail(runId)` is the run view `useRunView` reads; there is no second run-detail key here.
 
 ## Why
 
@@ -54,7 +54,7 @@ useQuery({ queryKey: projectKeys.detail(id), queryFn: ... })
 
 ## Enforcement
 
-`scripts/fitness/check_react_query_keys.py` (Phase 5b) scans every `.ts(x)` file for `useQuery({ queryKey: [...] })` where the `queryKey` is a literal array (not a factory call). A `.baseline` file grandfathers existing call sites; new call sites must route through a factory.
+`scripts/fitness/check_react_query_keys.py` (Phase 5b) scans every `.ts(x)` file for `useQuery({ queryKey: [...] })` where the `queryKey` is a literal array (not a factory call). There is no baseline: any literal key fails.
 
 ## Adding a new namespace
 

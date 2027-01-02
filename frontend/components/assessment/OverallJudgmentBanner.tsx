@@ -39,7 +39,7 @@ import type { components } from "@/types/api/schema";
  *
  * `target_field_id` is present on RECOMMENDATION entries (the derived default
  * for a stored judgment field). The banner renders OVERALLS only — entries
- * whose target is null or absent (loose check: older payloads omit the key).
+ * whose target is null or absent.
  */
 export type DerivedJudgmentView = components["schemas"]["RunViewDerivedJudgment"];
 

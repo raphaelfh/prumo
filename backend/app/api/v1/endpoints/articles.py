@@ -5,16 +5,12 @@ and to read AI suggestions, replacing the PostgREST queries in
 ExtractionValueService and AISuggestionService:
 
   GET  /{article_id}/finalized-run?template_id= -> RunSummaryResponse | None
-  POST /form-runs                               -> list[ArticleRunRef]
   GET  /{article_id}/instance-ids               -> list[UUID]
   GET  /{article_id}/suggestions                -> AISuggestionsResponse
   GET  /{article_id}/suggestions/history        -> list[AISuggestionHistoryItem]
 
-BOLA enforcement (all endpoints):
-  - article-scoped: derive project_id from the article row via
-    get_article_project_id, then call ensure_project_member.
-  - form-runs: project_id is supplied in the request body; call
-    ensure_project_member directly, and scope the resolution by it.
+BOLA enforcement (all endpoints): derive project_id from the article row via
+get_article_project_id, then call ensure_project_member.
 """
 
 from uuid import UUID
@@ -25,11 +21,10 @@ from app.api.deps.security import ensure_project_member, get_current_user_sub
 from app.core.deps import DbSession
 from app.schemas.article import ArticleContentMarkdownResponse
 from app.schemas.common import ApiResponse
-from app.schemas.extraction_run import ArticleRunRef, FormRunsRequest, RunSummaryResponse
+from app.schemas.extraction_run import RunSummaryResponse
 from app.schemas.extraction_suggestion import AISuggestionHistoryItem, AISuggestionsResponse
 from app.services.article_file_service import ArticleFileService
 from app.services.article_read_service import ArticleNotFoundError, get_article_project_id
-from app.services.current_run import CurrentRunResolver
 from app.services.extraction_run_read_service import find_finalized_run
 from app.services.extraction_suggestion_read_service import (
     get_article_instance_ids,
@@ -98,30 +93,6 @@ async def get_article_content_markdown(
         ),
         trace_id=_trace(request),
     )
-
-
-@router.post("/form-runs")
-async def post_form_runs(
-    body: FormRunsRequest,
-    request: Request,
-    db: DbSession,
-    current_user_sub: UUID = Depends(get_current_user_sub),
-) -> ApiResponse[list[ArticleRunRef]]:
-    """Each article's resolved run for the extraction form (live, else
-    finalized; run_id=null when none — ``app.services.current_run``).
-    BOLA-gated via project_id in the body, which also scopes the resolution:
-    a member of P passing Q's article ids reads back no Q run ids.
-    """
-    await ensure_project_member(db, body.project_id, current_user_sub)
-
-    resolved = await CurrentRunResolver(db).resolve_by_article(
-        project_id=body.project_id, template_id=body.template_id, article_ids=body.article_ids
-    )
-    refs = [
-        ArticleRunRef(article_id=aid, run_id=run.id if (run := resolved.get(aid)) else None)
-        for aid in body.article_ids
-    ]
-    return ApiResponse.success(refs, trace_id=_trace(request))
 
 
 @router.get("/{article_id}/instance-ids")

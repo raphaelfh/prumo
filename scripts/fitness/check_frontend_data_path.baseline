@@ -8,7 +8,6 @@ frontend/hooks/extraction/useTemplateEntityTypes.ts|extraction_entity_types:1
 frontend/lib/supabase/baseRepository.ts|<dynamic>:1
 frontend/services/articlesService.ts|article_files:4
 frontend/services/articlesService.ts|articles:4
-frontend/services/extractionFieldService.ts|project_members:1
 frontend/services/profileService.ts|profiles:2
 frontend/services/projectSettingsService.ts|profiles:1
 frontend/services/projectSettingsService.ts|project_members:2

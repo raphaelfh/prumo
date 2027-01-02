@@ -26,7 +26,7 @@ interface AmendFormProps {
 
 function AmendForm({doc, onClose, unsaved, reason, onReasonChange}: AmendFormProps) {
   const {read} = doc.ledger;
-  const final = read.marks?.final;
+  const final = read.marks.final;
   const before = useProtocolVersion(doc.projectId, final?.version ?? null);
   // Which fields count is the server's to say; the two texts only word them.
   const changes =
@@ -46,7 +46,7 @@ function AmendForm({doc, onClose, unsaved, reason, onReasonChange}: AmendFormPro
     // What this list is drawn from: a read that lands meanwhile makes the server refuse.
     const outcome = await doc.mark(
       {kind: 'amendment', reason: reason.trim() ? reason : null},
-      {base: read.base_version, last: read.marks?.last ?? null},
+      {base: read.base_version, last: read.marks.last},
     );
     if (outcome !== 'marked') return;
     toast.success(t('protocolFinal', 'amendDone'));

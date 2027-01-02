@@ -96,7 +96,7 @@ function mount(options: {values?: Parameters<typeof protocolReadWith>[0]; read?:
 }
 
 const slot = () => within(screen.getByTestId('slot'));
-const empty = (can_edit = true): ProtocolRead => protocolReadWith({}, {is_empty: true, version: null, can_edit});
+const empty = (can_edit = true): ProtocolRead => protocolReadWith({}, {is_empty: true, is_unstarted: true, version: null, can_edit});
 const title = () => screen.findByLabelText('Title');
 const edit = async (label: string, text: string) => fireEvent.change(await screen.findByLabelText(label), {target: {value: text}});
 /** A read with exactly five needed fields still open. */

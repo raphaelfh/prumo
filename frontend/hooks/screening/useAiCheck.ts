@@ -25,19 +25,14 @@ import type {ScreeningConfigRead} from '@/services/screeningService';
 const OPEN_READ_MS = 60_000;
 const NONE_FRESH_MS = 60_000;
 
-/** An older server has no such check, and is asked for none. */
-export const hasRandomCheck = (config: ScreeningConfigRead): boolean =>
-  config.ai?.title_abstract.checking !== undefined;
-
 /** `isAsked`: it is drawn, or gives the order of the records. */
 export function useAiCheck(projectId: string, config: ScreeningConfigRead, isAsked: boolean) {
   const queryClient = useQueryClient();
   const isActive = useViewActive();
   const checking = isCheckOpen(config);
-  const isOn = isAsked && hasRandomCheck(config);
   const {data, isError, isLoading, refetch} = useQuery({
     queryKey: screeningKeys.aiCheck(projectId, checking),
-    enabled: isOn && isActive,
+    enabled: isAsked && isActive,
     staleTime: checking ? 0 : NONE_FRESH_MS,
     ...(checking ? {refetchInterval: OPEN_READ_MS} : {gcTime: 0}),
     retry: retryOnce,
@@ -50,10 +45,10 @@ export function useAiCheck(projectId: string, config: ScreeningConfigRead, isAsk
     },
   });
   return {
-    data: isOn ? data : undefined,
+    data: isAsked ? data : undefined,
     /** The first one is on its way. */
-    isLoading: isOn && isLoading,
-    isMissing: isOn && isError && data === undefined,
+    isLoading: isAsked && isLoading,
+    isMissing: isAsked && isError && data === undefined,
     refetch,
   };
 }
@@ -69,7 +64,7 @@ export async function putCheck(queryClient: QueryClient, projectId: string, chec
   // First: the queue takes the draw from it.
   queryClient.setQueryData(screeningKeys.aiCheck(projectId, checking), check);
   queryClient.setQueryData<ScreeningConfigRead>(screeningKeys.config(projectId), (config) =>
-    config?.ai ? {...config, ai: {...config.ai, title_abstract: {...config.ai.title_abstract, checking}}} : config,
+    config && {...config, ai: {...config.ai, title_abstract: {...config.ai.title_abstract, checking}}},
   );
 }
 

@@ -8,7 +8,6 @@ from pydantic import ValidationError
 from app.schemas.hitl_config import (
     HitlConfigPayload,
     HitlConfigRead,
-    HitlConfigUpdateResponse,
 )
 
 
@@ -136,25 +135,3 @@ class TestHitlConfigRead:
         del kwargs["inherited"]
         with pytest.raises(ValidationError):
             HitlConfigRead(**kwargs)
-
-
-# --------------------------------------------------------------------------- #
-# HitlConfigUpdateResponse
-# --------------------------------------------------------------------------- #
-class TestHitlConfigUpdateResponse:
-    def test_valid_construction(self) -> None:
-        config = HitlConfigRead(
-            scope_kind="template",
-            scope_id=uuid4(),
-            reviewer_count=2,
-            consensus_rule="majority",
-            arbitrator_id=None,
-            inherited=True,
-        )
-        resp = HitlConfigUpdateResponse(config=config)
-        assert resp.config.scope_kind == "template"
-        assert resp.config.inherited is True
-
-    def test_missing_config_rejected(self) -> None:
-        with pytest.raises(ValidationError):
-            HitlConfigUpdateResponse()  # type: ignore[call-arg]

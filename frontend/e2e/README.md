@@ -40,7 +40,8 @@ Core:
     `DEBUG=true` before debugging the test.
 - `E2E_API_URL` (default: `http://127.0.0.1:8000`)
 - `E2E_AUTH_TOKEN` (optional if UI login is used)
-- `E2E_USER_EMAIL`, `E2E_USER_PASSWORD` (required for UI login fallback)
+- `E2E_USER_EMAIL`, `E2E_USER_PASSWORD` (optional; default to the
+  fixture owner in `_fixtures/fixture-ids.ts`)
 - `E2E_RATE_LIMIT_TOKEN` (dedicated token used only by the burst/rate-limit
   test so it does not exhaust the primary user's bucket)
 
@@ -48,10 +49,6 @@ Dataset identifiers:
 
 - `E2E_PROJECT_ID`
 - `E2E_ARTICLE_ID`
-- `E2E_SCHEMA_ID` or `E2E_SCHEMA_VERSION_ID`
-- `E2E_TARGET_ID`
-- `E2E_ITEM_ID`
-- `E2E_TEMPLATE_ID` (read by `extraction-export.e2e.ts` only; its tests skip without it)
 
 Local flows under `flows/` resolve the active extraction template and a
 childless root section at test runtime (see
@@ -96,7 +93,7 @@ Optional Zotero:
 There is deliberately no Playwright suite pointed at production. Prod is
 verified by `.github/workflows/post-deploy-smoke.yml`, which runs on every
 push to `main` and every 6h: reachability (`/health`, frontend, CORS), the
-deployed-commit assertion, and an authenticated read-only probe. A suite that
+deployed-commit assertion, and the worker-ready check. A suite that
 drives prod would have to write there — the deleted `remote/smoke-remote.e2e.ts`
 dispatched a real AI extraction, burning LLM budget and leaving a run behind on
 every execution, and it had never run in CI (no secrets were ever provisioned).

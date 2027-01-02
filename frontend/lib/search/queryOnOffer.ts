@@ -13,8 +13,8 @@ export interface QueryOnOffer {
 /** A search of PubMed that counts: while there is one, nothing is on offer. */
 export const isLivePubmed = ({source, withdrawn_at}: SearchRow): boolean => source === 'pubmed' && withdrawn_at === null;
 
-export function queryOnOffer(read: ProtocolQueryRead | null, working: StrategyRead | null): QueryOnOffer | null {
-  if (read?.origin === 'saved' && read.query_text !== null && read.strategy_version !== null) {
+export function queryOnOffer(read: ProtocolQueryRead, working: StrategyRead | null): QueryOnOffer | null {
+  if (read.origin === 'saved' && read.query_text !== null && read.strategy_version !== null) {
     return {from: 'protocol', query: read.query_text, version: read.strategy_version, savedAt: read.saved_at};
   }
   // A strategy with no term yet has nothing to run.

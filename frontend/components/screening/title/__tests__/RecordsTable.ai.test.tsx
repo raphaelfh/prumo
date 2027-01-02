@@ -25,7 +25,7 @@ import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 
 settleRequestsBetweenTests();
 
-const ON = {ai: {title_abstract: {match: true}}} as Partial<ScreeningConfigRead>;
+const ON = {ai: {title_abstract: {match: true, shows: 'after', checking: false, accepted: false}}} as Partial<ScreeningConfigRead>;
 const AI_ONE = config({...ONE, ...ON});
 const recordRow = (name: string) => screen.getByText(`${name} title`).closest<HTMLElement>('[data-record-row]')!;
 

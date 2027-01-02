@@ -60,7 +60,7 @@ function ManagerSave({doc, draft, off, saving, stateId, buttonRef, goTo, onAmend
     const key = blockingEdit(editsIn(doc.form.getValues(), ledger), draft.saved?.document.mode);
     if (key) goTo(key);
   };
-  const changedSinceFinal = (ledger.read.marks?.final?.changed.length ?? 0) > 0;
+  const changedSinceFinal = (ledger.read.marks.final?.changed.length ?? 0) > 0;
 
   return (
     <div className="space-y-1">

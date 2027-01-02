@@ -168,7 +168,7 @@ async def test_the_pin_preserves_sibling_provenance_keys(db_session: AsyncSessio
     """The engine pin and the per-section map must survive the new write."""
     run = await engine_setup.run_in_extract(db_session)
     runs = ExtractionRunRepository(db_session)
-    await runs.freeze_engine(run.id, {"provider": "openai", "model": "gpt-4o-mini"})
+    await runs.record_engine(run.id, {"provider": "openai", "model": "gpt-4o-mini"})
     await db_session.refresh(run)
     await _set_picots(db_session, run.project_id, _PICOT_FIRST)
     revision = await _revision(db_session, run.project_id)

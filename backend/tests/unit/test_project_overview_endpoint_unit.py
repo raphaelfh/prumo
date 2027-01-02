@@ -22,7 +22,14 @@ _handler = module.read_project_overview.__wrapped__  # without @limiter.limit
 
 
 def _read() -> ProjectOverviewRead:
-    stage = OverviewStage(active_templates=0, in_scope=0, published=0)
+    stage = OverviewStage(
+        active_templates=0,
+        in_scope=0,
+        published=0,
+        external_in_scope=0,
+        external_published=0,
+        incomplete=0,
+    )
     return ProjectOverviewRead(
         can_manage=True,
         can_review=True,
@@ -30,15 +37,25 @@ def _read() -> ProjectOverviewRead:
         protocol=OverviewProtocol(
             inclusion_criteria=0,
             exclusion_reasons=0,
+            question_written=False,
             needed_missing=16,
             needed_total=16,
             to_register=7,
+            review_type=None,
         ),
-        references=OverviewReferences(total=0, removed_duplicates=0),
+        references=OverviewReferences(
+            total=0,
+            identified=0,
+            removed_duplicates=0,
+            unique=0,
+            duplicate_groups=None,
+            checking_duplicates=False,
+        ),
         screening=OverviewScreening(configured=False, title_abstract=None),
         full_text=OverviewFullText(enabled=False, missing_pdfs=None, progress=None),
         extraction=stage,
         quality=stage,
+        quality_tool_fits=None,
         next_action=None,
     )
 

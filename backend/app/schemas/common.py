@@ -69,7 +69,6 @@ class ApiErrorCode(StrEnum):
     """
 
     VALIDATION_ERROR = "VALIDATION_ERROR"
-    AUTHENTICATION_ERROR = "AUTHENTICATION_ERROR"
     AUTHORIZATION_ERROR = "AUTHORIZATION_ERROR"
     FORBIDDEN = "FORBIDDEN"
     NOT_FOUND = "NOT_FOUND"
@@ -135,8 +134,6 @@ class ApiErrorCode(StrEnum):
     STUDY_PRIMARY_EXISTS = "STUDY_PRIMARY_EXISTS"
     STUDY_FLAG_EXISTS = "STUDY_FLAG_EXISTS"
     EXTERNAL_SERVICE_ERROR = "EXTERNAL_SERVICE_ERROR"
-    AI_EXTRACTION_ERROR = "AI_EXTRACTION_ERROR"
-    PDF_PROCESSING_ERROR = "PDF_PROCESSING_ERROR"
     UNEXPECTED_ERROR = "UNEXPECTED_ERROR"
     HTTP_ERROR = "HTTP_ERROR"
 
@@ -214,25 +211,3 @@ class ApiResponse(BaseModel, Generic[T]):
             error=ErrorDetail(code=code, message=message, details=details),
             trace_id=trace_id,
         )
-
-
-class PaginatedResponse(BaseModel, Generic[T]):
-    """Paginated response for list endpoints."""
-
-    items: list[T] = Field(..., description="List of items")
-    total: int = Field(..., description="Total number of available items")
-    page: int = Field(..., description="Current page")
-    page_size: int = Field(..., description="Page size")
-    has_more: bool = Field(..., description="Whether more pages exist")
-
-    @property
-    def total_pages(self) -> int:
-        """Total number of pages."""
-        return (self.total + self.page_size - 1) // self.page_size
-
-
-class HealthResponse(BaseModel):
-    """Health check response."""
-
-    status: str = Field(default="healthy")
-    version: str = Field(default="0.1.0")

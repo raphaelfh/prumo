@@ -36,9 +36,7 @@ ENDPOINT = "/api/v1/extraction/instances"
 
 async def _authenticated(profile_id: UUID) -> AsyncGenerator[UUID, None]:
     async def _override() -> TokenPayload:
-        return TokenPayload(
-            sub=str(profile_id), email="x@example.com", role="authenticated", aal="aal1"
-        )
+        return TokenPayload(sub=str(profile_id), email="x@example.com", role="authenticated")
 
     app.dependency_overrides[get_current_user] = _override
     yield profile_id

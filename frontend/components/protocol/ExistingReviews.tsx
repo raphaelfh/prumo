@@ -13,7 +13,6 @@ import type {protocolFrames} from '@/lib/copy/protocolFrames';
 import {reviewLinks, searchTerms, withTodaysCheck, type ReviewLink, type SearchSubject} from '@/lib/protocol/existingReviews';
 import {fieldId, readValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
-import {announcesFrames} from '@/lib/protocol/frames';
 import {CHECK_SIMILAR_LIMIT} from '@/lib/protocol/rules';
 
 const SIMILAR: ProtocolFieldKey = 'protocol_metadata.check_similar';
@@ -58,10 +57,6 @@ export function ReviewLinkList({links, terms}: {links: ReviewLink[]; terms: stri
  * reviews". Nothing is asked of any site before a click.
  */
 export function ExistingReviews({doc}: {doc: ProtocolDocumentApi}) {
-  return announcesFrames(doc.ledger.read) ? <Search doc={doc} /> : null;
-}
-
-function Search({doc}: {doc: ProtocolDocumentApi}) {
   const {read} = doc.ledger;
   const titleId = useId();
   const reasonId = useId();

@@ -113,21 +113,27 @@ test.describe("Extraction edit + autosave persists through HITL stack", () => {
     const firstField = editors.first();
     const fieldType = await firstField.evaluate((el) => el.tagName.toLowerCase());
 
+    const stored = () =>
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === "POST" && response.url().endsWith(`/api/v1/runs/${runIdBefore}/decisions`),
+        { timeout: 30000 },
+      );
+    let saved: ReturnType<typeof stored>;
     if (fieldType === "input" || fieldType === "textarea") {
-      await firstField.fill("e2e-edit-probe");
+      saved = stored();
+      await firstField.fill(traceId);
     } else {
       await firstField.click();
-      const option = page.locator("[role='option']").first();
-      const optionCount = await option.count();
-      test.skip(optionCount === 0, "Combobox opened but no options available");
+      // Another answer than the one an earlier run left: the same one is no edit.
+      const option = page.locator("[role='option'][data-state='unchecked']").first();
+      await expect(option).toBeVisible();
+      saved = stored();
       await option.click();
     }
 
-    // Wait out the 600ms autosave debounce (`useAutoSaveProposals`'s
-    // default `debounceMs`, unoverridden by either run form) plus the POST
-    // round-trip. Deliberately generous — the assertion below is about
-    // persistence, not latency.
-    await page.waitForTimeout(4000);
+    // The autosave sends the edit by itself, once the typing pauses.
+    expect((await saved).ok()).toBe(true);
 
     // Reload and confirm the autosave reached the API: the run detail
     // should now have at least one ReviewerDecision authored by the

@@ -174,16 +174,6 @@ describe('WhoDecides', () => {
     expect(await radio(FT, TWO)).toHaveAccessibleDescription('What Cochrane asks for. Settle differences together.');
   });
 
-  it('offers no AI choice with an API that has none', async () => {
-    serve();
-    const {container} = renderWho();
-    await group(TA);
-
-    expect(container.textContent).not.toMatch(/\bAI\b/);
-    expect(screen.queryByRole('checkbox')).toBeNull();
-    expect(screen.getAllByRole('radio')).toHaveLength(5);
-  });
-
   it('takes two people at full text in one click', async () => {
     serve();
     const user = userEvent.setup();
@@ -627,9 +617,11 @@ describe('WhoDecides', () => {
 
     (await radio(TA, ONE)).focus();
     // The key stays down: Radix checks on the focus that follows, only while an arrow is held.
-    await user.keyboard('{ArrowDown>}');
-    await waitFor(async () => expect(await radio(TA, TWO)).toBeChecked());
-    await user.keyboard('{/ArrowDown}');
+    for (const next of ['One person, AI first', TWO]) {
+      await user.keyboard('{ArrowDown>}');
+      await waitFor(async () => expect(await radio(TA, next)).toBeChecked());
+      await user.keyboard('{/ArrowDown}');
+    }
     await saveReady();
     save().focus();
     await user.keyboard('{Enter}');
@@ -669,21 +661,11 @@ describe('WhoDecides', () => {
 
 describe('WhoDecidesRead', () => {
   const renderRead = (overrides: Partial<ScreeningConfigRead>) =>
-    render(
-      <WhoDecidesRead
-        projectId="p1"
-        config={{reviewer_count: null, full_text_reviewer_count: null, ...overrides} as ScreeningConfigRead}
-      />,
-    );
+    render(<WhoDecidesRead projectId="p1" config={fixture(overrides)} />);
   const section = (name: string) => screen.getByRole('region', {name});
 
   it('says the stored choices with no control', () => {
-    renderRead({
-      reviewer_count: 2,
-      full_text_reviewer_count: null,
-      title_abstract_decides: 'two_people',
-      full_text_decides: 'none',
-    });
+    renderRead({title_abstract_decides: 'two_people', full_text_decides: 'none'});
 
     expect(section(TA)).toHaveTextContent(TWO);
     expect(section(FT)).toHaveTextContent(NO_FT);
@@ -691,15 +673,8 @@ describe('WhoDecidesRead', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('reads the counts where the new fields are missing', () => {
-    renderRead({reviewer_count: 1, full_text_reviewer_count: 2});
-
-    expect(section(TA)).toHaveTextContent(ONE);
-    expect(section(FT)).toHaveTextContent(TWO);
-  });
-
   it('says that nobody has chosen', () => {
-    renderRead({});
+    renderRead({title_abstract_decides: null, full_text_decides: null});
 
     expect(screen.getByText('Nobody has chosen yet.')).toBeInTheDocument();
     expect(screen.queryByRole('region')).toBeNull();

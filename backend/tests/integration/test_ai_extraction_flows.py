@@ -86,16 +86,6 @@ async def _refreshed(db: AsyncSession, run_id: UUID) -> ExtractionRun:
     return run
 
 
-async def _no_live_run(db: AsyncSession) -> None:
-    await db.execute(
-        text(
-            "UPDATE extraction_runs SET stage='cancelled' WHERE article_id=:a AND template_id=:t "
-            "AND stage NOT IN ('finalized','cancelled')"
-        ),
-        {"a": SEED.primary_article, "t": SEED.primary_template},
-    )
-
-
 # --------------------------------------------------------------------------
 # Dispatch: first match wins
 # --------------------------------------------------------------------------
@@ -153,12 +143,12 @@ async def test_dispatch_follows_the_request_shape(db_session: AsyncSession) -> N
 
 
 # --------------------------------------------------------------------------
-# Lifecycle: a named run belongs to its session; a created one to the request
+# Lifecycle: a section or an entry leaves the run alone; the sweep completes it
 # --------------------------------------------------------------------------
 
 
 async def test_a_session_run_is_reused_and_left_alone(db_session: AsyncSession) -> None:
-    """``run_id`` given: proposals land on THAT run, which is neither started,
+    """Proposals land on the run the request names, which is neither started,
     completed nor advanced — further section clicks keep accumulating on it."""
     run = await run_in_extract(db_session)
     await seed_article_text(db_session)
@@ -174,47 +164,21 @@ async def test_a_session_run_is_reused_and_left_alone(db_session: AsyncSession) 
     assert "suggestions_created" not in (refreshed.results or {})
 
 
-async def test_a_standalone_section_resolves_runs_and_completes_its_own_run(
-    db_session: AsyncSession,
-) -> None:
-    """No ``run_id``: the coordinate's live run is resolved or created, and the
-    request owns that run — it is completed with the call's results and stays
-    in EXTRACT (an auto-advance would skip the extract-stage hydration)."""
-    await _no_live_run(db_session)
-    await seed_article_text(db_session)
-
-    result = await extraction(
-        db_session, RecordedLlm(fields={"sample_size": {"value": 7}})
-    ).run_from_request(request(entity_type_id=SEED.primary_entity_type))
-
-    run = await _refreshed(db_session, UUID(result.extraction_run_id))
-    assert run.stage == ExtractionRunStage.EXTRACT.value
-    assert run.status == "completed"
-    assert run.results["suggestions_created"] == 1
-    assert run.results["tokens"]["total"] == 15
-    assert run.results["fields_extracted"] == 1
-    assert run.results["provenance"]["sections"], "completion merged, never replaced"
-
-
 async def test_the_top_level_sweep_completes_the_run_without_advancing(
     db_session: AsyncSession,
 ) -> None:
-    """``auto_advance_to_review`` is inert in the collapsed lifecycle — it is
-    recorded for telemetry and the run stays in EXTRACT; the per-section
-    provenance survives completion."""
+    """The run stays in EXTRACT and the per-section provenance survives
+    completion."""
     run = await run_in_extract(db_session)
     await seed_article_text(db_session)
 
-    result = await extraction(db_session, RecordedLlm()).run_from_request(
-        request(run_id=run.id, auto_advance_to_review=True)
-    )
+    result = await extraction(db_session, RecordedLlm()).run_from_request(request(run_id=run.id))
 
     refreshed = await _refreshed(db_session, run.id)
     assert refreshed.stage == ExtractionRunStage.EXTRACT.value
     assert refreshed.status == "completed"
     assert refreshed.results["total_sections"] == result.total_sections >= 1
     assert refreshed.results["kind"] == "extraction"
-    assert refreshed.results["auto_advance_to_review"] is True
     assert refreshed.results["skip_fields_with_human_proposals"] is False
     assert str(SEED.primary_entity_type) in refreshed.results["provenance"]["sections"]
 
@@ -300,42 +264,6 @@ async def test_a_sweep_where_every_section_fails_fails_the_run(graph, _engine) -
     run = await _refreshed(db, scope.run_id)
     assert run.status == "failed"
     assert "Sections that failed: 1." in (run.error_message or "")
-
-
-async def test_a_standalone_section_failure_fails_the_run_it_created(graph, _engine) -> None:
-    db, scope, iid, _fid = graph
-    entity_type_id = (
-        await db.execute(
-            text("SELECT entity_type_id FROM extraction_instances WHERE id=:i"), {"i": iid}
-        )
-    ).scalar_one()
-    await db.execute(
-        text("UPDATE extraction_runs SET stage='cancelled' WHERE id=:id"), {"id": scope.run_id}
-    )
-    await seed_article_text(db, project_id=scope.project_id, article_id=scope.article_id)
-    await db.commit()
-    fake = RecordedLlm(fail={"section_extraction": RuntimeError("llm down")})
-
-    with pytest.raises(RuntimeError, match="llm down"):
-        await extraction(db, fake, owns_transactions=True).run_from_request(
-            request(
-                project_id=scope.project_id,
-                article_id=scope.article_id,
-                template_id=scope.template_id,
-                entity_type_id=entity_type_id,
-            )
-        )
-
-    failed = (
-        await db.execute(
-            text(
-                "SELECT status, error_message FROM extraction_runs WHERE article_id=:a "
-                "AND template_id=:t AND id <> :old"
-            ),
-            {"a": scope.article_id, "t": scope.template_id, "old": scope.run_id},
-        )
-    ).one()
-    assert (failed.status, failed.error_message) == ("failed", "llm down")
 
 
 # --------------------------------------------------------------------------

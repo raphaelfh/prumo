@@ -19,7 +19,7 @@ import {toast} from 'sonner';
 import {triggerDownload} from '@/lib/download';
 import type {ProtocolRead} from '@/lib/protocol/fields';
 import {isShown} from '@/lib/isShown';
-import {previousRead, protocolReadWith} from '@/test/helpers/protocolFixtures';
+import {protocolReadWith} from '@/test/helpers/protocolFixtures';
 import {closed, hideFolded, mount, mountMarked, ROUTE, slot, versions, wordsFrom, written} from '@/test/helpers/protocolPage';
 import {server} from '@/test/mocks/server';
 
@@ -157,7 +157,7 @@ describe('the Export menu', () => {
     ['500', () => refusal(500, 'INTERNAL_ERROR')],
     ['no network', () => HttpResponse.error()],
     ['429', () => refusal(429, 'RATE_LIMITED')],
-    ['404 from an API rolled back', () => refusal(404, 'NOT_FOUND')],
+    ['404', () => refusal(404, 'NOT_FOUND')],
   ])('failed (%s): a dialog with Try again, and trying again works', async (_name, answer) => {
     word(answer);
     await mount();
@@ -498,11 +498,8 @@ describe('the Export menu', () => {
     expect(dialog).not.toHaveTextContent('server says boom');
   });
 
-  it.each([
-    ['the previous API', (stored: ProtocolRead) => previousRead(stored)],
-    ['nothing saved yet', (stored: ProtocolRead) => ({...stored, word: false})],
-  ])('%s: two items, no Word', async (_name, read) => {
-    await mount({read});
+  it('nothing saved yet: two items, no Word', async () => {
+    await mount({read: (stored) => ({...stored, word: false})});
     await openExport();
     expect(names()).toEqual(['Copy for PROSPERO', 'Export .md']);
   });
@@ -514,7 +511,7 @@ describe('the Export menu', () => {
   });
 
   it('the start box has no Export', async () => {
-    await mount({values: {}, read: (stored) => ({...stored, is_empty: true, word: false}), waitFor: null});
+    await mount({values: {}, read: (stored) => ({...stored, is_empty: true, is_unstarted: true, word: false}), waitFor: null});
     await screen.findByRole('button', {name: 'Fill it in myself'});
     expect(slot().queryByRole('button', {name: 'Export'})).toBeNull();
   });
@@ -531,7 +528,6 @@ describe('the Export menu', () => {
     ['final, for who can edit', '90rem', () => mountMarked()],
     ['final, for a reader', '59.75rem', () => mountMarked({read: (stored) => ({...stored, can_edit: false})})],
     ['not final, for a reader', '59.75rem', () => mount({read: (stored) => ({...stored, can_edit: false})})],
-    ['the previous API', '59.75rem', () => mount({read: (stored) => previousRead(stored)})],
   ])('gets its word from the width the bar holds it: %s', async (_name, rem, render) => {
     await render();
     wordsFrom(rem, ['Export']);
@@ -559,7 +555,6 @@ describe('More actions without Copy and Export', () => {
   it.each([
     ['something is missing', '@[37.5rem]/headerbar:hidden', {values: protocolValues(5), read: nothingMissing}],
     ['only Mark as final is left to fold', '@[30.75rem]/headerbar:hidden', {read: nothingMissing}],
-    ['the previous API', '@[27.5rem]/headerbar:hidden', {read: (stored: ProtocolRead) => previousRead(stored)}],
     ['a reader', '@[27.5rem]/headerbar:hidden', {read: (stored: ProtocolRead) => ({...stored, can_edit: false})}],
   ])('goes when it would be empty: %s', async (_name, gone, options) => {
     await mount(options);
@@ -567,7 +562,7 @@ describe('More actions without Copy and Export', () => {
   });
 
   it('goes once the final label is drawn, when the mark cannot be withdrawn', async () => {
-    await mountMarked({read: (stored) => ({...stored, marks: stored.marks && {...stored.marks, can_withdraw: false}})});
+    await mountMarked({read: (stored) => ({...stored, marks: {...stored.marks, can_withdraw: false}})});
     expect(more()).toHaveClass('@[61.75rem]/headerbar:hidden');
   });
 
@@ -624,7 +619,7 @@ const FOLDABLE: [string, RegExp][] = [
 
 describe('at every width that matters, each control is in one place and More actions is never empty', () => {
   const amendable = async () => {
-    const view = await mountMarked({read: (stored) => ({...stored, marks: stored.marks && {...stored.marks, can_withdraw: false}})});
+    const view = await mountMarked({read: (stored) => ({...stored, marks: {...stored.marks, can_withdraw: false}})});
     view.fake.externalWrite({review_title: 'Changed since'});
     await view.reread();
   };
@@ -634,7 +629,6 @@ describe('at every width that matters, each control is in one place and More act
     ['final, can be withdrawn', () => mountMarked()],
     ['final with changes, cannot be withdrawn', amendable],
     ['final, a reader', () => mountMarked({read: (stored) => ({...stored, can_edit: false})})],
-    ['the previous API', () => mount({read: (stored) => previousRead(stored)})],
   ])('%s', async (_name, render) => {
     await render();
     for (const width of [320, 439, 440, 491, 492, 599, 600, 987, 988, 1600]) {

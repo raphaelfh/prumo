@@ -1,11 +1,9 @@
-"""Run-scoped engine freeze + provenance snapshot helpers (C1b).
+"""An attempt's frozen engine + provenance snapshot helpers.
 
-Pure functions of explicit params, shared by ``app.services.ai_extraction``
-and the worker tasks.
-
-The pin lives at ``run.results["provenance"]["engine"]`` (server-only;
-``run.parameters`` is client-writable and must never hold provenance —
-the hole #610 closed on the export side).
+Shared by ``app.services.ai_extraction`` and the worker tasks. The engine is
+frozen on the attempt; the run names the engine of its last attempt at
+``run.results["provenance"]["engine"]`` (server-only; ``run.parameters`` is
+client-writable and must never hold provenance).
 """
 
 from __future__ import annotations
@@ -17,84 +15,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.llm.adapters import timeout_for
 from app.llm.extractor import OUTPUT_RETRIES_DEFAULT, LlmUsage, recorded_settings
-from app.models.extraction import ExtractionRun
-from app.repositories import ExtractionRunRepository
 from app.schemas.llm_target import LlmTarget
 from app.schemas.prompt_composition import PromptComposition
-from app.services.llm_engine_service import resolve_engine
 
 if TYPE_CHECKING:
     from app.services.llm_connection_service import KeyScope
-
-
-async def freeze_run_engine(
-    runs: ExtractionRunRepository,
-    run_id: UUID,
-    candidate: LlmTarget,
-    *,
-    repin: bool = False,
-) -> LlmTarget:
-    """Pin the run's engine on first write; the run's pinned engine wins.
-
-    A Celery retry re-enters with the same payload and a fresh resolution
-    of the project engine, so only a run-scoped pin keeps attempt 2 on
-    attempt 1's engine. First writer wins: ``candidate`` is installed only
-    when the run names no engine yet, and the effective engine is returned
-    either way. A pre-C1b pinned snapshot (pair only, no mode fields)
-    validates via ``LlmTarget``'s defaults and is never rewritten.
-
-    ``repin=True`` installs ``candidate`` over any existing pin — the
-    caller is a human kickoff, which is entitled to the manager's current
-    choice. It then returns ``candidate`` unchanged, so a caller that
-    resolved credentials for it never has to re-key.
-    """
-    pinned = await runs.freeze_engine(run_id, candidate.model_dump(), repin=repin)
-    return LlmTarget.model_validate(pinned) if pinned else candidate
-
-
-async def read_pinned_engine(db: AsyncSession, run_id: UUID) -> LlmTarget | None:
-    """The engine a run is already pinned to, or ``None`` — read-only.
-
-    The worker reads this BEFORE resolving an API key so a retry after a
-    manager's provider flip looks up the key for the PINNED provider —
-    otherwise the attempt resolves a key for a provider the frozen engine
-    does not use (spurious ``MissingLLMKeyError``, and a ``key_scope``
-    recorded against the wrong provider).
-    """
-    run = await db.get(ExtractionRun, run_id)
-    if run is None:
-        return None
-    pinned = ((run.results or {}).get("provenance") or {}).get("engine")
-    if isinstance(pinned, dict) and pinned:
-        return LlmTarget.model_validate(pinned)
-    return None
-
-
-async def resolve_engine_for_run(
-    db: AsyncSession, *, run_id: UUID | None, project_id: UUID, repin: bool, user_id: UUID
-) -> LlmTarget:
-    """The engine an attempt must run on — a READ; the write is the service's.
-
-    A RETRY defers to the run's pin, read BEFORE the project resolve: that
-    is what keeps attempt 2 on attempt 1's engine, and it also avoids a 409
-    on a retired pair the run is legitimately pinned to. A human kickoff
-    (``repin``) skips the pin and takes the manager's current choice — see
-    ``ExtractionRunRepository.freeze_engine`` for why the pin is owed to the
-    retry rather than to the run for its whole life.
-
-    Deliberately does not freeze. Only the services know WHICH run an attempt
-    resolved (the standalone paths reuse the coordinate's live run), and
-    pinning from here would take the row lock before the run is even
-    validated — held, on the in-request route, across the whole LLM call.
-
-    ``user_id`` is the kicker's id: it decides whose engine row (and, through
-    it, whose key) the fallback resolution takes.
-    """
-    if run_id is not None and not repin:
-        pinned = await read_pinned_engine(db, run_id)
-        if pinned is not None:
-            return pinned
-    return await resolve_engine(db, project_id, user_id)
 
 
 def build_proposal_engine(

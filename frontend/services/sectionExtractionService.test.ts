@@ -2,7 +2,6 @@
  * Tests for SectionExtractionService — async poll pattern (B8)
  *
  * Covers:
- * - extractSection: POST → poll → map to SectionExtractionResponse
  * - extractAllSections: POST → poll → map to BatchSectionExtractionResponse
  * - failed/cancelled job → throws APIError
  */
@@ -54,26 +53,6 @@ const JOB_ID = 'job-123';
 const runningStatus = () => ({
   ok: true as const,
   data: {jobId: JOB_ID, status: 'running', result: null, error: null},
-});
-
-const completedSingleStatus = () => ({
-  ok: true as const,
-  data: {
-    jobId: JOB_ID,
-    status: 'completed',
-    error: null,
-    result: {
-      mode: 'single',
-      extractionRunId: 'run-abc',
-      entityTypeId: 'et-1',
-      suggestionsCreated: 5,
-      totalSections: null,
-      successfulSections: null,
-      failedSections: null,
-      totalSuggestionsCreated: null,
-      sections: null,
-    },
-  },
 });
 
 const completedBatchStatus = () => ({
@@ -140,139 +119,6 @@ afterEach(() => {
 });
 
 // --------------------------------------------------------------------------
-// extractSection
-// --------------------------------------------------------------------------
-
-describe('SectionExtractionService.extractSection', () => {
-  it('polls until completed and maps to SectionExtractionResponse shape', async () => {
-    getExtractionJobStatusMock
-      .mockResolvedValueOnce(runningStatus())
-      .mockResolvedValueOnce(completedSingleStatus());
-
-    const promise = SectionExtractionService.extractSection({
-      projectId: 'p1',
-      articleId: 'a1',
-      templateId: 't1',
-      entityTypeId: 'et-1',
-    });
-
-    // First poll is immediate; advance past POLL_INTERVAL_MS for the second
-    await vi.advanceTimersByTimeAsync(2000);
-
-    const result = await promise;
-
-    expect(result.ok).toBe(true);
-    expect(result.data?.runId).toBe('run-abc');
-    expect(result.data?.suggestionsCreated).toBe(5);
-    expect(result.data?.entityTypeId).toBe('et-1');
-    expect(getExtractionJobStatusMock).toHaveBeenCalledTimes(2);
-    expect(getExtractionJobStatusMock).toHaveBeenCalledWith(JOB_ID);
-  });
-
-  it('throws APIError when job fails', async () => {
-    getExtractionJobStatusMock.mockResolvedValue(failedStatus());
-
-    // Advance timers while awaiting the rejection in one chain — avoids
-    // the "unhandled rejection" window between separate awaits.
-    const settled = await Promise.allSettled([
-      SectionExtractionService.extractSection({
-        projectId: 'p1',
-        articleId: 'a1',
-        templateId: 't1',
-        entityTypeId: 'et-1',
-      }),
-      vi.advanceTimersByTimeAsync(0),
-    ]);
-    const [outcome] = settled;
-    expect(outcome.status).toBe('rejected');
-    if (outcome.status === 'rejected') {
-      expect(outcome.reason?.message).toBe('backend error');
-    }
-  });
-
-  it('carries the classified job code on the thrown APIError when the job fails', async () => {
-    getExtractionJobStatusMock.mockResolvedValue({
-      ok: true,
-      data: {
-        jobId: JOB_ID,
-        status: 'failed',
-        error: "The repeating section 'Final predictors' declares no entry key.",
-        errorCode: 'MISSING_ENTITY_KEY',
-        result: null,
-      },
-    });
-
-    const [outcome] = await Promise.allSettled([
-      SectionExtractionService.extractSection({
-        projectId: 'p1',
-        articleId: 'a1',
-        templateId: 't1',
-        entityTypeId: 'et-1',
-      }),
-      vi.advanceTimersByTimeAsync(0),
-    ]);
-    expect(outcome.status).toBe('rejected');
-    if (outcome.status === 'rejected') {
-      expect(outcome.reason).toMatchObject({name: 'APIError', code: 'MISSING_ENTITY_KEY'});
-    }
-  });
-
-  it('throws APIError when job is cancelled', async () => {
-    getExtractionJobStatusMock.mockResolvedValue(cancelledStatus());
-
-    const settled = await Promise.allSettled([
-      SectionExtractionService.extractSection({
-        projectId: 'p1',
-        articleId: 'a1',
-        templateId: 't1',
-        entityTypeId: 'et-1',
-      }),
-      vi.advanceTimersByTimeAsync(0),
-    ]);
-    const [outcome] = settled;
-    expect(outcome.status).toBe('rejected');
-    if (outcome.status === 'rejected') {
-      expect(outcome.reason?.message).toContain('cancelled');
-    }
-  });
-
-  it('POSTs to /api/v1/extraction/sections with correct body fields', async () => {
-    getExtractionJobStatusMock.mockResolvedValue(completedSingleStatus());
-
-    const promise = SectionExtractionService.extractSection({
-      projectId: 'proj-1',
-      articleId: 'art-1',
-      templateId: 'tmpl-1',
-      entityTypeId: 'et-x',
-      parentInstanceId: 'inst-p',
-      runId: 'run-existing',
-    });
-
-    await vi.advanceTimersByTimeAsync(0);
-    await promise;
-
-    expect(apiClientMock).toHaveBeenCalledWith(
-      '/api/v1/extraction/sections',
-      expect.objectContaining({
-        method: 'POST',
-        body: expect.objectContaining({
-          projectId: 'proj-1',
-          articleId: 'art-1',
-          templateId: 'tmpl-1',
-          entityTypeId: 'et-x',
-          parentInstanceId: 'inst-p',
-          runId: 'run-existing',
-        }),
-      }),
-    );
-
-    // C1a: the engine is server-owned — the body never carries a model.
-    const body = apiClientMock.mock.calls[0]![1]!.body as Record<string, unknown>;
-    expect('model' in body).toBe(false);
-  });
-});
-
-// --------------------------------------------------------------------------
 // extractAllSections
 // --------------------------------------------------------------------------
 
@@ -316,6 +162,7 @@ describe('SectionExtractionService.extractAllSections', () => {
     });
 
     expect(getExtractionJobStatusMock).toHaveBeenCalledTimes(2);
+    expect(getExtractionJobStatusMock).toHaveBeenCalledWith(JOB_ID);
   });
 
   it('throws APIError when batch job fails', async () => {
@@ -335,6 +182,54 @@ describe('SectionExtractionService.extractAllSections', () => {
     expect(outcome.status).toBe('rejected');
     if (outcome.status === 'rejected') {
       expect(outcome.reason?.message).toBe('backend error');
+    }
+  });
+
+  it('carries the classified job code on the thrown APIError when the job fails', async () => {
+    getExtractionJobStatusMock.mockResolvedValue({
+      ok: true,
+      data: {
+        jobId: JOB_ID,
+        status: 'failed',
+        error: "The repeating section 'Final predictors' declares no entry key.",
+        errorCode: 'MISSING_ENTITY_KEY',
+        result: null,
+      },
+    });
+
+    const [outcome] = await Promise.allSettled([
+      SectionExtractionService.extractAllSections({
+        projectId: 'p1',
+        articleId: 'a1',
+        templateId: 't1',
+        parentInstanceId: 'inst-1',
+        extractAllSections: true,
+      }),
+      vi.advanceTimersByTimeAsync(0),
+    ]);
+    expect(outcome.status).toBe('rejected');
+    if (outcome.status === 'rejected') {
+      expect(outcome.reason).toMatchObject({name: 'APIError', code: 'MISSING_ENTITY_KEY'});
+    }
+  });
+
+  it('throws APIError when job is cancelled', async () => {
+    getExtractionJobStatusMock.mockResolvedValue(cancelledStatus());
+
+    const settled = await Promise.allSettled([
+      SectionExtractionService.extractAllSections({
+        projectId: 'p1',
+        articleId: 'a1',
+        templateId: 't1',
+        parentInstanceId: 'inst-1',
+        extractAllSections: true,
+      }),
+      vi.advanceTimersByTimeAsync(0),
+    ]);
+    const [outcome] = settled;
+    expect(outcome.status).toBe('rejected');
+    if (outcome.status === 'rejected') {
+      expect(outcome.reason?.message).toContain('cancelled');
     }
   });
 
@@ -384,6 +279,7 @@ describe('SectionExtractionService.extractAllSections', () => {
       articleId: 'art-1',
       templateId: 'tmpl-1',
       parentInstanceId: 'inst-p',
+      runId: 'run-existing',
       extractAllSections: true,
       sectionIds: ['s1', 's2'],
     });
@@ -398,21 +294,22 @@ describe('SectionExtractionService.extractAllSections', () => {
         body: expect.objectContaining({
           projectId: 'proj-1',
           articleId: 'art-1',
+          parentInstanceId: 'inst-p',
+          runId: 'run-existing',
           extractAllSections: true,
           sectionIds: ['s1', 's2'],
         }),
       }),
     );
+
+    // The engine is server-owned: the body never carries a model.
+    const body = apiClientMock.mock.calls[0]![1]!.body as Record<string, unknown>;
+    expect('model' in body).toBe(false);
   });
 });
 
-describe('SectionExtractionService.extractSection — typed refusals', () => {
+describe('SectionExtractionService.extractAllSections — typed refusals', () => {
   it('carries the envelope code of a typed refusal on the thrown APIError', async () => {
-    // Moved here from `extractModels` with trees B6: the refusal is the
-    // group pipeline's ("this repeating section declares no entry key"),
-    // and identification runs through THIS call now. The failure mode
-    // outlived its route, so the guard follows it rather than retiring
-    // with the code it happened to be written against.
     apiClientMock.mockRejectedValueOnce(
       new MockApiError(
         "The repeating section 'Prediction models' declares no entry key.",
@@ -423,11 +320,12 @@ describe('SectionExtractionService.extractSection — typed refusals', () => {
     );
 
     await expect(
-      SectionExtractionService.extractSection({
+      SectionExtractionService.extractAllSections({
         projectId: 'p1',
         articleId: 'a1',
         templateId: 't1',
-        entityTypeId: 'et-models',
+        parentInstanceId: 'inst-1',
+        extractAllSections: true,
       }),
     ).rejects.toMatchObject({
       name: 'APIError',

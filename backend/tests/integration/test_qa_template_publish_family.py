@@ -61,7 +61,6 @@ async def auth_as_manager(db_session: AsyncSession) -> AsyncGenerator[UUID, None
             sub=str(profile_id),
             email="test@example.com",
             role="authenticated",
-            aal="aal1",
         )
 
     app.dependency_overrides[get_current_user] = override_get_current_user

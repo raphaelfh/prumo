@@ -25,7 +25,10 @@ const CONFIG: ScreeningConfigRead = {
   full_text_reviewer_count: null,
   reviewer_capable: 2,
   reviewer_count: 1,
-} as ScreeningConfigRead;
+  title_abstract_decides: 'one_person',
+  full_text_decides: 'none',
+  ai: {title_abstract: {match: false, shows: 'after', checking: false, accepted: false}},
+};
 
 function row(articleId: string, status: ScreeningRecordRow['status']): ScreeningRecordRow {
   return {
@@ -91,20 +94,20 @@ function serve(config: Partial<ScreeningConfigRead>, body: ScreeningRecordsRead,
 describe('useArticleScreeningStages', () => {
   it('full text on prefixes a TA-included row', async () => {
     const ta = records([row('a1', 'included')]);
-    serve({full_text_reviewer_count: null}, ta);
+    serve({full_text_decides: 'none'}, ta);
     const off = renderHook(() => useArticleScreeningStages('p1'), {wrapper: createQueryWrapper().wrapper});
     await waitFor(() => expect(off.result.current.stageOf('a1')).not.toBeNull());
     expect(off.result.current.stageOf('a1')?.prefix).toBeNull();
 
-    serve({full_text_reviewer_count: 2}, ta);
+    serve({full_text_decides: 'two_people'}, ta);
     const on = renderHook(() => useArticleScreeningStages('p1'), {wrapper: createQueryWrapper().wrapper});
     await waitFor(() => expect(on.result.current.stageOf('a1')).not.toBeNull());
     expect(on.result.current.stageOf('a1')?.prefix).toBe('tabTitleAbstract');
   });
 
-  it('reads who decides, not the older counts', async () => {
+  it('reads who decides', async () => {
     serve(
-      {reviewer_count: null, title_abstract_decides: 'one_person', full_text_decides: 'two_people'},
+      {title_abstract_decides: 'one_person', full_text_decides: 'two_people'},
       records([row('a1', 'included')]),
     );
     const hook = renderHook(() => useArticleScreeningStages('p1'), {wrapper: createQueryWrapper().wrapper});
@@ -113,7 +116,7 @@ describe('useArticleScreeningStages', () => {
 
   // Duplicates are found and removed before anybody chooses who decides.
   it('before screening is set up marks only the removed duplicates', async () => {
-    serve({reviewer_count: null, enrolled: 2}, records([row('a1', 'to_screen')], ['dup-1']));
+    serve({title_abstract_decides: null, full_text_decides: null}, records([row('a1', 'to_screen')], ['dup-1']));
     const hook = renderHook(() => useArticleScreeningStages('p1'), {wrapper: createQueryWrapper().wrapper});
     await waitFor(() => expect(hook.result.current.stageOf('dup-1')?.label).toBe('stageDuplicate'));
     // Every article has an assignment from the start: without a choice it says nothing.
@@ -155,23 +158,20 @@ describe('useArticleScreeningStages', () => {
 
   it('returns null on a records error', async () => {
     const counts = serve({}, records([]), 500);
-    const hook = renderHook(() => useArticleScreeningStages('p1'), {wrapper: createQueryWrapper().wrapper});
+    const {queryClient, wrapper} = createQueryWrapper();
+    const hook = renderHook(() => useArticleScreeningStages('p1'), {wrapper});
     await waitFor(() => expect(counts.records).toBe(1));
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
-    });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     expect(hook.result.current.stageOf('a1')).toBeNull();
     expect(counts.records).toBe(1);
   });
 
   it('does not refetch a failed read when more chips mount', async () => {
     const counts = serve({}, records([]), 500);
-    const {wrapper} = createQueryWrapper();
+    const {queryClient, wrapper} = createQueryWrapper();
     const first = renderHook(() => useArticleScreeningStages('p1'), {wrapper});
     await waitFor(() => expect(counts.records).toBe(1));
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
-    });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     const more = [1, 2, 3].map(() => renderHook(() => useArticleScreeningStages('p1'), {wrapper}));
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));
@@ -190,12 +190,10 @@ describe('useArticleScreeningStages', () => {
         return HttpResponse.json({ok: false, error: {code: 'BOOM', message: 'x'}}, {status: 500});
       }),
     );
-    const {wrapper} = createQueryWrapper();
+    const {queryClient, wrapper} = createQueryWrapper();
     renderHook(() => useArticleScreeningStages('p1'), {wrapper});
     await waitFor(() => expect(configCalls).toBe(1));
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
-    });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     const more = [1, 2, 3].map(() => renderHook(() => useArticleScreeningStages('p1'), {wrapper}));
     await act(async () => {
       await new Promise((r) => setTimeout(r, 50));

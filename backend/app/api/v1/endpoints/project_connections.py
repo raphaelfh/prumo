@@ -27,7 +27,6 @@ from app.schemas.common import ApiResponse
 from app.schemas.llm_connection import (
     LlmConnectionDeleteResult,
     LlmConnectionRead,
-    LlmConnectionUpdateRequest,
     LlmConnectionVerifyResult,
     ProjectConnectionCreateRequest,
 )
@@ -71,31 +70,6 @@ async def create_project_connection(
             project_id=project_id, created_by=manager_id, payload=body
         )
     except (EndpointUrlError, ValueError) as e:  # sanitized URL reason / duplicate label
-        await db.rollback()
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
-    await db.commit()
-    return ApiResponse.success(data, trace_id=_trace_id(request))
-
-
-@router.put(
-    "/{project_id}/connections/{connection_id}", response_model=ApiResponse[LlmConnectionRead]
-)
-@limiter.limit("20/minute")
-async def update_project_connection(
-    project_id: UUID,
-    connection_id: UUID,
-    body: LlmConnectionUpdateRequest,
-    request: Request,
-    db: DbSession,
-    _manager: UUID = Depends(require_project_manager),
-) -> ApiResponse[LlmConnectionRead]:
-    try:
-        data = await LlmConnectionService(db).update_project(
-            project_id=project_id, connection_id=connection_id, payload=body
-        )
-    except ConnectionNotFoundError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
-    except (EndpointUrlError, ValueError) as e:
         await db.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
     await db.commit()

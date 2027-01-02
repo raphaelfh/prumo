@@ -17,7 +17,7 @@ import {useProtocolDocument, type ProtocolDocumentApi} from '@/hooks/protocol/us
 import {isDirty, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import type {ProtocolRead} from '@/lib/protocol/fields';
 import {protocolKeys} from '@/lib/query-keys/protocol';
-import {createProtocolServer, previousRead, protocolReadWith} from '@/test/helpers/protocolFixtures';
+import {createProtocolServer, protocolReadWith} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
 
 const TITLE = 'Has it been reviewed already?';
@@ -26,11 +26,10 @@ const TOO_LONG = 'No room: the field holds 4,000 characters. Shorten it first.';
 const SUBJECT = {condition_studied: 'heart failure', review_keywords: ['telemonitoring']};
 const TERMS = '"heart failure" AND "telemonitoring"';
 
-function mount(values: Parameters<typeof protocolReadWith>[0] = {}, {over = {}, previous = false}: {over?: Partial<ProtocolRead>; previous?: boolean} = {}) {
+function mount(values: Parameters<typeof protocolReadWith>[0] = {}, {over = {}}: {over?: Partial<ProtocolRead>} = {}) {
   const fake = createProtocolServer(values);
   server.use(...fake.handlers);
-  let read = protocolReadWith(values, over);
-  if (previous) read = previousRead({...over, document: read.document});
+  const read = protocolReadWith(values, over);
   const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
   queryClient.setQueryData(protocolKeys.document('p1'), read);
   const probe: {doc: ProtocolDocumentApi | null} = {doc: null};
@@ -178,12 +177,5 @@ describe('ExistingReviews', () => {
     mount(SUBJECT, {over: {can_edit: false}});
     expect(byName(/^PubMed reviews/)).toBeInTheDocument();
     expect(addButton()).toBeNull();
-  });
-
-  it('the previous API: the field alone', () => {
-    mount(SUBJECT, {previous: true});
-    expect(similar()).toBeInTheDocument();
-    expect(screen.queryByText(TITLE)).toBeNull();
-    expect(screen.queryByRole('link', {name: /^PubMed/})).toBeNull();
   });
 });

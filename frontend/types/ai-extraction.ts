@@ -136,58 +136,6 @@ export type AISuggestionHistoryItem = AISuggestion;
 // =================== REQUESTS E RESPONSES ===================
 
 /**
- * Request for specific section extraction
- * Used to call the section-extraction edge function
- */
-export interface SectionExtractionRequest {
-  projectId: string;
-  articleId: string;
-  templateId: string;
-  entityTypeId: string;
-  parentInstanceId?: string; // To filter child entities by model
-  /**
-   * Existing run to append proposals to. When provided (the extraction
-   * surface path), the backend routes to ``extract_section(run_id=...)``
-   * so multiple section-by-section AI extractions accumulate on the
-   * same HITL-session run instead of each one creating an orphan run.
-   * Omit for callers without an active session.
-   */
-  runId?: string;
-}
-
-/**
- * Response da edge function section-extraction
- */
-export interface SectionExtractionResponse {
-  ok: boolean;
-  data?: {
-    runId: string;
-    entityTypeId?: string;
-    suggestionsCreated: number;
-    // Direct token fields (not in metadata)
-    tokensPrompt?: number;
-    tokensCompletion?: number;
-    tokensTotal?: number;
-    durationMs?: number;
-    // Legacy: metadata may exist in some cases
-    status?: 'completed' | 'partial' | 'failed';
-    metadata?: {
-      pdfPages?: number;
-      tokensTotal?: number;
-      duration?: number;
-    };
-  };
-  error?: {
-    code: string;
-    message: string;
-    details?: unknown;
-  };
-  traceId?: string;
-}
-
-
-
-/**
  * Request for batch extraction of all sections of a model
  */
 export interface BatchSectionExtractionRequest {

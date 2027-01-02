@@ -37,6 +37,7 @@ import {
   VIEWER,
 } from '@/components/screening/__tests__/screening.fixtures';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
+import {quiet, stopAnswerClock} from '@/test/helpers/answerClock';
 import {
   address,
   backend,
@@ -54,6 +55,7 @@ import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {server} from '@/test/mocks/server';
 
 settleRequestsBetweenTests();
+stopAnswerClock();
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -85,7 +87,7 @@ describe('ScreeningTab: an answer that is not stored after the person went to an
     );
     open('screeningTab=title_abstract&read=1');
     await SCREENS.queue();
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    quiet();
     press('i');
     await userEvent.click(tab());
     await shown();
@@ -138,7 +140,7 @@ describe('ScreeningTab: an answer of full text after the person went to another 
     open('screeningTab=full_text&read=1');
     await SCREENS['full-text queue']();
     await screen.findByRole('button', {name: /^Not retrieved/});
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    quiet();
     press('n');
     await userEvent.click(screen.getByRole('tab', {name: /^Title & abstract/}));
     await SCREENS.list();
@@ -162,7 +164,7 @@ describe('ScreeningTab: an answer of full text after the person went to another 
     });
     await userEvent.click(button(/^Continue/));
     await SCREENS.queue();
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    quiet();
     press('i');
     // Sent beside the one that waits, not after it.
     await waitFor(() => expect(sent).toEqual(['f3', 'a1']));

@@ -377,10 +377,9 @@ jobs:
           uv run coverage xml
           uv run coverage report --show-missing --fail-under=62
 
-      # Skip budget: the suite once silently skipped ~196 tests in CI
-      # (missing seed graph) while staying green. Baseline is 21 skips
-      # (run 27179316884); budget 25 leaves headroom without letting a
-      # seed/fixture regression hide behind green.
+      # Nothing in the default suite skips in CI: a skipped test is a seed or
+      # fixture regression hiding behind green. What needs a live service has a
+      # marker that addopts deselects, which is no skip.
       - name: Enforce pytest skip budget
         run: |
           SKIPPED=$(python3 -c "
@@ -388,9 +387,9 @@ jobs:
           import xml.etree.ElementTree as ET
           suites = [s for f in glob.glob('parts/*/pytest-report.xml') for s in ET.parse(f).iter('testsuite')]
           print(sum(int(s.get('skipped', 0)) for s in suites))")
-          echo "Skipped tests: $SKIPPED (budget: 25)"
-          if [ "$SKIPPED" -gt 25 ]; then
-            echo "::error::Skip budget exceeded: $SKIPPED > 25 — a fixture/seed regression is likely hiding behind green."
+          echo "Skipped tests: $SKIPPED (budget: 0)"
+          if [ "$SKIPPED" -gt 0 ]; then
+            echo "::error::Skip budget exceeded: $SKIPPED > 0 — a fixture/seed regression is likely hiding behind green."
             exit 1
           fi
 
@@ -517,8 +516,21 @@ jobs:
       - name: Converge privileges to the manifest
         run: uv run python -m app.infrastructure.privileges apply
 
+      - name: Boot backend
+        run: |
+          uv run uvicorn app.main:app --port 8000 > /tmp/e2e-backend.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8000/health >/dev/null 2>&1 && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8000/health
+
       - name: Run backend E2E marker suite
         run: uv run pytest -m e2e
+
+      - name: Tail the backend log on failure
+        if: failure()
+        run: tail -120 /tmp/e2e-backend.log || true
 
   # =================== BACKEND BUILD ===================
   backend-build:
