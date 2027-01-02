@@ -52,7 +52,6 @@ from app.schemas.extraction_run import (
 from app.services.extraction_consensus_service import (
     ExtractionConsensusService,
     InvalidConsensusError,
-    OptimisticConcurrencyError,
 )
 from app.services.extraction_review_service import (
     ExtractionReviewService,
@@ -374,6 +373,11 @@ async def create_consensus(
             selected_decision_id=body.selected_decision_id,
             value=body.value,
             rationale=body.rationale,
+            seen_consensus_id=(
+                body.seen_consensus_id
+                if "seen_consensus_id" in body.model_fields_set
+                else "unchecked"
+            ),
             enforce_contract=True,
         )
     except RunWriteError as e:
@@ -396,16 +400,6 @@ async def create_consensus(
             error=str(e),
         )
         raise HTTPException(status_code=400, detail=str(e)) from e
-    except OptimisticConcurrencyError as e:
-        logger.warning(
-            "hitl_consensus_optimistic_conflict",
-            trace_id=trace_id,
-            run_id=str(run_id),
-            instance_id=str(body.instance_id),
-            field_id=str(body.field_id),
-            error=str(e),
-        )
-        raise HTTPException(status_code=409, detail=str(e)) from e
     await db.commit()
     logger.info(
         "hitl_consensus_published",
@@ -503,8 +497,6 @@ async def _publish(
         raise _run_write_refusal(e) from e
     except InvalidConsensusError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
-    except OptimisticConcurrencyError as e:
-        raise HTTPException(status_code=409, detail=str(e)) from e
     except InvalidStageTransitionError as e:
         logger.warning(
             "hitl_approve_finalize_rejected",

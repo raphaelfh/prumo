@@ -5,7 +5,7 @@
  * is a full replacement); every other member sees the values read-only.
  */
 import {zodResolver} from '@hookform/resolvers/zod';
-import {useForm} from 'react-hook-form';
+import {useForm, useFormState} from 'react-hook-form';
 import {toast} from 'sonner';
 import {z} from 'zod';
 
@@ -16,7 +16,9 @@ import {Input} from '@/components/ui/input';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
 import {Skeleton} from '@/components/ui/skeleton';
 import {useAiPolicy, useUpdateAiPolicy} from '@/hooks/extraction/useAiPolicy';
+import {useSettingsGuard} from '@/hooks/useSettingsGuard';
 import {t} from '@/lib/copy';
+import {failureText} from '@/lib/error-utils';
 import type {AiPolicyRead, AiPolicyUpdateRequest} from '@/services/aiPolicyService';
 
 const AGENT_RUNS_COPY = {
@@ -50,13 +52,21 @@ function PolicyForm({projectId, read}: {projectId: string; read: AiPolicyRead}) 
   // response, then its refetch), so the inputs show what the server kept.
   const form = useForm<AiPolicyUpdateRequest>({resolver: zodResolver(policySchema), values: toForm(read)});
   const submit = (body: AiPolicyUpdateRequest) =>
-    save.mutate(body, {
-      onSuccess: () => toast.success(t('llmConnections', 'agentsSaveSuccess')),
-      onError: () => toast.error(t('llmConnections', 'agentsSaveError')),
-    });
+    save.mutateAsync(body).then(
+      () => {
+        toast.success(t('llmConnections', 'agentsSaveSuccess'));
+        return 'saved' as const;
+      },
+      (error: Error) => {
+        toast.error(failureText(t('llmConnections', 'agentsSaveError'), error));
+        return 'failed' as const;
+      },
+    );
+  const {isDirty, isValid} = useFormState({control: form.control});
+  useSettingsGuard(isDirty, isValid ? () => submit(form.getValues()) : undefined);
   return (
     <Form {...form}>
-      <form className="space-y-1" onSubmit={form.handleSubmit(submit)} noValidate>
+      <form className="space-y-1" onSubmit={form.handleSubmit(async (body) => void (await submit(body)))} noValidate>
         <FormField
           control={form.control}
           name="agent_runs"

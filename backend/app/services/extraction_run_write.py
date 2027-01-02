@@ -257,7 +257,7 @@ _STANDS: Final[dict[str, str]] = {
 
 def moved_on_message(stage: str) -> str:
     """Why a step or an answer came too early or too late. A person reads it on the run screen."""
-    return f"{_STANDS[stage]}, so nothing was changed. Reload the page to see it as it is now."
+    return f"{_STANDS[stage]}, so nothing was changed."
 
 
 async def assert_on_coordinates(

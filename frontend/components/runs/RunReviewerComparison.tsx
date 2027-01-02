@@ -25,7 +25,9 @@
 import { Answer, FieldLabelCell, ReviewerAnswer, ReviewerColumnHeader } from '@/components/runs/ComparisonCells';
 import { ConsensusResolveTable } from '@/components/runs/ConsensusResolveTable';
 import type { ReviewerDecisionResponse } from '@/hooks/runs/types';
+import type { ConsensusDrafts } from '@/hooks/runs/useConsensusDrafts';
 import { t } from '@/lib/copy';
+import { answerText } from '@/lib/runs/answerText';
 import { coordKey, type Coord } from '@/lib/runs/coord';
 import { entryLabel } from '@/lib/runs/entryLabel';
 import type { ConsensusResolutionView } from '@/lib/runs/reconciliation';
@@ -119,18 +121,18 @@ export interface ComparisonResolution {
   dropped?: DroppedPublished;
   disabled: boolean;
   peersRevealed: boolean;
-  onSelectExisting: (p: {
-    instanceId: string;
-    fieldId: string;
-    decisionId: string;
-  }) => Promise<void> | void;
-  /** value = form-shaped editor output or the flat marker (caller envelopes it). */
-  onManualOverride: (p: {
-    instanceId: string;
-    fieldId: string;
-    value: unknown;
-    rationale: string;
-  }) => Promise<void> | void;
+  /** What the person is writing for a question and has not used yet. */
+  drafts: ConsensusDrafts;
+  /** `seen`: the consensus decision the table shows for the question, null when it shows none. A refusal is
+   * said by the caller, and never rejects. */
+  onSelectExisting: (coord: Coord, seen: string | null, decisionId: string) => Promise<void> | void;
+  /** value = form-shaped editor output or the flat marker (caller envelopes it). `stored` hears that it was saved. */
+  onManualOverride: (
+    coord: Coord,
+    seen: string | null,
+    written: { value: unknown; rationale: string },
+    stored?: () => void,
+  ) => Promise<void> | void;
 }
 
 export interface RunReviewerComparisonProps {
@@ -140,6 +142,8 @@ export interface RunReviewerComparisonProps {
   instances: ComparisonInstance[];
   /** What the form shows, by `coordKey`: the caller's answers, or what was published once `finalized`. Read-only mode only. */
   formValues: Record<string, unknown>;
+  /** The caller's answers that were refused, by `coordKey`: shown beside the stored one, as not saved. */
+  refused?: Readonly<Record<string, unknown>>;
   finalized: boolean;
   /** The caller, named "You" in read-only mode. */
   currentUserId: string | null;
@@ -162,6 +166,7 @@ export function RunReviewerComparison({
   entityTypes,
   instances,
   formValues,
+  refused = {},
   finalized,
   reviewerLabelById,
   reviewerAvatarById,
@@ -255,6 +260,12 @@ export function RunReviewerComparison({
                     />
                     <td data-label={formColumn} className={STACKED.cell}>
                       <Answer value={formValues[coordKey(inst.id, field.id)]} field={field} />
+                      {coordKey(inst.id, field.id) in refused && (
+                        <span className="mt-0.5 block text-xs text-destructive">
+                          {t('consensus', 'answerRefused').replace('{{value}}', () =>
+                            answerText(refused[coordKey(inst.id, field.id)], field) ?? t('shared', 'compareNoValue'))}
+                        </span>
+                      )}
                     </td>
                     {columns.map((rid) => (
                       <td key={rid} data-label={columnName(rid)} className={STACKED.cell}>

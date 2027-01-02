@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from httpx import Response
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import app
@@ -30,7 +30,7 @@ from app.models.extraction_instance import ExtractionInstance
 from app.models.screening import ScreeningAssignment
 from app.models.study import Study, StudyReport
 from app.schemas.duplicates import DuplicateAnswerRefusalResponse, MatchLabel
-from app.services import duplicate_answer_service, duplicate_check_service, duplicate_rules
+from app.services import duplicate_check_service, duplicate_read_service, duplicate_rules
 from app.services.duplicate_check_service import DuplicateCheckService
 from app.services.duplicate_rules import RULE_VERSION, Finding
 from app.worker.tasks import duplicate_tasks
@@ -732,6 +732,223 @@ async def test_no_yes_when_the_kept_record_is_selected_or_linked_too(
     assert (await _answer(db, project_id, same=[copy]))["removed"] == 1
 
 
+# --- records a person chose -------------------------------------------------------
+
+
+async def _read_chosen(
+    db: AsyncSession, project_id: UUID, chosen: Sequence[UUID], *, user: UUID = BOSS
+) -> Response:
+    try:
+        async with client_as(str(user), db) as client:
+            return await client.get(
+                f"/api/v1/projects/{project_id}/duplicates/groups",
+                params={"chosen": [str(i) for i in chosen]},
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+
+async def _chosen(db: AsyncSession, project_id: UUID, *chosen: UUID) -> Group:
+    read = _ok(await _read_chosen(db, project_id, chosen))
+    (group,) = read["groups"]
+    assert (read["total"], read["offset"], group["more"]) == (1, 0, 0)
+    return group
+
+
+def _chosen_body(group: Group, **answer: Sequence[UUID]) -> dict[str, Any]:
+    return {**_body(group, **answer), "chosen": [str(i) for i in _ids(group)]}
+
+
+async def _unlike(db: AsyncSession, project_id: UUID, count: int) -> list[UUID]:
+    """Records that no rule pairs, created a day apart."""
+    return [
+        await make_screening_article(
+            db, project_id, title=f"Report {n} {uuid4()}", created_at=JAN_1 + timedelta(days=n)
+        )
+        for n in range(count)
+    ]
+
+
+async def test_chosen_records_are_settled_as_a_found_group_is(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a, b, c = await _unlike(db, project_id, 3)
+    before = await _everything(db, project_id)
+
+    group = await _chosen(db, project_id, c, b, a)
+
+    assert _ids(group) == [a, b, c]
+    assert [(copy["direct"], copy["match_label"]) for copy in group["copies"]] == [(True, None)] * 3
+    # Asked, and nothing is written: nobody waits for it, and no queue holds a record back.
+    assert await _everything(db, project_id) == before
+
+    result = _ok(
+        await _post(db, project_id, "answers", _chosen_body(group, same=[b], different=[c]))
+    )
+
+    assert (result["removed"], result["remaining"]) == (1, [])
+    assert await _verdicts(db, project_id) == [(b, a, "duplicate"), (c, a, "distinct")]
+    assert [(r.basis, r.decided_by) for r in await _rows(db, project_id)] == [("manual", BOSS)] * 2
+    assert await _removed_ids(db, project_id) == {b}
+    assert _ok(await _undo(db, project_id, result["verdict_ids"])) == {"written": 2}
+    assert await _everything(db, project_id) == before
+    assert (await _chosen(db, project_id, a, b, c))["version"] == group["version"]
+
+
+async def test_chosen_records_keep_the_one_that_has_the_work(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a, b = await _unlike(db, project_id, 2)
+    await _give_work(db, project_id, a, "full_text")
+    await _give_work(db, project_id, b, "extraction")
+
+    group = await _chosen(db, project_id, a, b)
+    assert _ids(group) == [b, a]
+
+    asked = await _post(db, project_id, "answers", _chosen_body(group, same=[a]))
+    assert _asked(asked) == ([a], False)
+    assert await _rows(db, project_id) == []
+    _ok(await _post(db, project_id, "answers", _chosen_body(group, same=[a], confirmed=[a])))
+    assert await _removed_ids(db, project_id) == {a}
+
+
+@pytest.mark.parametrize("phase", ["title_abstract", "full_text"])
+async def test_of_chosen_records_only_work_the_caller_may_know_of_is_told(
+    db_session: AsyncSession, phase: str
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    await set_policy(db, project_id, title_abstract="two_people", full_text="two_people")
+    first, second = [await add_member(db, project_id, "reviewer") for _ in range(2)]
+    untouched, blind, mine, decided, worked = await _unlike(db, project_id, 5)
+    below = None
+    if phase == "full_text":
+        below = "title_abstract"
+        for assignment in await enroll_articles(
+            db, project_id, [untouched, blind, mine, decided, worked], by=BOSS
+        ):
+            await add_decision(db, assignment, first, "include")
+            await add_decision(db, assignment, second, "include")
+    _, on_blind, on_mine, on_decided, _ = await enroll_articles(
+        db, project_id, [untouched, blind, mine, decided, worked], by=BOSS, phase=phase
+    )
+    await add_decision(db, on_blind, first, "include")
+    await add_decision(db, on_mine, BOSS, "include")
+    await add_decision(db, on_decided, first, "include")
+    await add_decision(db, on_decided, second, "include")
+    await _give_work(db, project_id, worked, "extraction")
+
+    group = await _chosen(db, project_id, untouched, blind, mine, decided, worked)
+
+    assert {UUID(copy["article_id"]): copy["work"] for copy in group["copies"]} == {
+        untouched: below,
+        blind: below,
+        mine: phase,
+        decided: phase,
+        worked: "extraction",
+    }
+
+
+async def test_chosen_records_are_read_alike_whether_or_not_a_colleague_answered(
+    db_session: AsyncSession,
+) -> None:
+    """The time of the read tells no more than what it says."""
+    db = db_session
+    project_id = await make_project(db)
+    await set_policy(db, project_id, title_abstract="two_people", full_text="two_people")
+    colleague = await add_member(db, project_id, "reviewer")
+    chosen = await _unlike(db, project_id, 2)
+
+    async def statements() -> list[str]:
+        sent: list[str] = []
+
+        def record(_c: Any, _cur: Any, statement: str, *_: Any) -> None:
+            sent.append(statement)
+
+        connection = (await db.connection()).sync_connection
+        event.listen(connection, "before_cursor_execute", record)
+        try:
+            group = await _chosen(db, project_id, *chosen)
+        finally:
+            event.remove(connection, "before_cursor_execute", record)
+        assert [copy["work"] for copy in group["copies"]] == [None, None]
+        return sent
+
+    unanswered = await statements()
+    for assignment in await enroll_articles(db, project_id, chosen, by=BOSS):
+        await add_decision(db, assignment, colleague, "include")
+
+    assert await statements() == unanswered
+
+
+async def test_chosen_records_of_a_found_group_leave_the_rest_of_it(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a, b, c = await _articles(db, project_id, 3)
+    await _wait(db, project_id, (b, a), (c, a))
+
+    group = await _chosen(db, project_id, c, a)
+    assert group["copies"][1]["match_label"] == "title"
+    result = _ok(await _post(db, project_id, "answers", _chosen_body(group, same=[c])))
+
+    assert result["remaining"] == []
+    assert [row.basis for row in await _rows(db, project_id)] == ["title"]
+    assert _ids(await _group(db, project_id)) == [a, b]
+
+
+async def test_a_chosen_record_told_apart_says_so(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a, b, c = await _unlike(db, project_id, 3)
+    await _rule(db, project_id, b, a, "distinct", by=BOSS)
+
+    group = await _chosen(db, project_id, a, b, c)
+
+    assert _ids(group) == [a, c, b]
+    assert [copy["told_apart"] is not None for copy in group["copies"]] == [False, False, True]
+
+
+async def test_chosen_records_that_cannot_be_compared_are_refused(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a, b, c, *others = await _unlike(db, project_id, 6)
+    (foreign,) = await _unlike(db, await make_project(db), 1)
+    group = await _chosen(db, project_id, a, b, c)
+    viewer = await add_member(db, project_id, "reviewer")
+    assert (await _read_chosen(db, project_id, [a, b], user=viewer)).status_code == 403
+    for wrong in ([a], [a, a], [a, b, c, *others]):
+        _refused(await _read_chosen(db, project_id, wrong), "VALIDATION_ERROR", 422)
+    for missing in (foreign, uuid4()):
+        response = await _read_chosen(db, project_id, [a, missing])
+        assert (response.status_code, response.json()["error"]["message"]) == (
+            404,
+            "Article not found",
+        )
+
+    # Without its records named, the answer is to no group that waits.
+    _refused(
+        await _post(db, project_id, "answers", _body(group, same=[b])), "DUPLICATE_GROUP_CHANGED"
+    )
+    # A record of the group got work since, so another one is kept.
+    await _give_work(db, project_id, b, "title_abstract")
+    _refused(
+        await _post(db, project_id, "answers", _chosen_body(group, same=[b])),
+        "DUPLICATE_GROUP_CHANGED",
+    )
+    await _rule(db, project_id, c, a, "duplicate", by=None)
+    before = await _rows(db, project_id)
+    _refused(await _read_chosen(db, project_id, [b, c]), "ARTICLE_REMOVED_DUPLICATE")
+    _refused(
+        await _post(db, project_id, "answers", _chosen_body(group, same=[b])),
+        "ARTICLE_REMOVED_DUPLICATE",
+    )
+    assert await _rows(db, project_id) == before
+
+
 # --- undo -------------------------------------------------------------------------
 
 
@@ -855,7 +1072,7 @@ async def test_an_answer_to_a_label_this_process_does_not_know_is_by_hand(
     def of_later_rules(pair: ArticleDuplicatePair) -> Finding:
         return Finding(pair.certain, cast(MatchLabel, "isbn"), pair.score)
 
-    monkeypatch.setattr(duplicate_answer_service, "stored_finding", of_later_rules)
+    monkeypatch.setattr(duplicate_read_service, "stored_finding", of_later_rules)
     db = db_session
     project_id, _, copy = await _pair(db)
 

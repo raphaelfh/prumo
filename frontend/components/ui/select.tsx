@@ -14,12 +14,12 @@ const SelectValue = SelectPrimitive.Value;
 // `focus-visible:` only: Radix returns focus to the trigger after every mouse
 // pick, so a `focus:` ring would look stuck. Guard: field-affordance.test.tsx.
 const selectTriggerVariants = cva(
-  "flex w-full items-center justify-between rounded-lg border border-input bg-background ring-offset-background placeholder:text-placeholder hover:border-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-destructive aria-[invalid=true]:focus-visible:ring-2 disabled:bg-muted disabled:text-muted-foreground disabled:hover:border-input data-[placeholder]:text-placeholder [&>span]:line-clamp-1",
+  "flex w-full items-center justify-between rounded-lg border border-input bg-background ring-offset-background placeholder:text-placeholder hover:border-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-destructive aria-[invalid=true]:focus-visible:ring-2 disabled:bg-muted disabled:text-muted-foreground disabled:hover:border-input data-[placeholder]:text-placeholder [&>span]:line-clamp-1 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:text-base",
   {
     variants: {
       size: {
         default: "h-10 px-3 py-2 text-sm",
-        sm: "h-8 px-2.5 py-1 text-[13px] md:text-[13px] [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:text-base",
+        sm: "h-8 px-2.5 py-1 text-[13px] md:text-[13px]",
       },
     },
     defaultVariants: {size: "default"},

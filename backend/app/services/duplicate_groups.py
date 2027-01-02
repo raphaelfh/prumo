@@ -30,7 +30,8 @@ _Edges = Mapping[UUID, Mapping[UUID, WaitingPair]]
 class GroupCopy:
     article_id: UUID
     direct: bool
-    """A pair of its own two records joins it to the kept one; true of the kept one itself."""
+    """A pair of its own two records joins it to the kept one, or a person chose to compare
+    them; true of the kept one itself."""
     joined_through: UUID | None
     """Of a copy that is not direct: the lowest-numbered copy it matches, or the removed record
     it looked like when it matches that one only through it."""
@@ -65,9 +66,7 @@ def groups(
     ``by_id`` holds every record of ``waiting``; ``latest`` the latest verdict of each pair.
     """
     edges = _joined(waiting)
-    distinct = {
-        frozenset({v.article_id, v.kept_article_id}): v for v in latest if v.verdict == "distinct"
-    }
+    distinct = _told_apart(latest)
 
     def order(members: set[UUID]) -> tuple[bool, float, UUID]:
         findings = [edge.pair.finding for member in members for edge in edges[member].values()]
@@ -75,6 +74,48 @@ def groups(
         return not certain, -score, min(members)
 
     return [_group(by_id, members, edges, distinct) for members in sorted(_parts(edges), key=order)]
+
+
+def group_of(
+    chosen: Sequence[CandidateSource],
+    found: Mapping[frozenset[UUID], Finding],
+    latest: Sequence[LatestVerdict],
+) -> Group:
+    """The records a person chose to compare, as one group: each against the one that is kept.
+
+    The kept one is chosen as in :func:`groups`. ``found`` is what the check stored of two records.
+    """
+    by_id = {source.article_id: source for source in chosen}
+    kept = min(by_id, key=lambda member: keep_rank(by_id[member]))
+    distinct = _told_apart(latest)
+
+    def copy(member: UUID) -> GroupCopy:
+        pair = frozenset({member, kept})
+        finding = found.get(pair)
+        return GroupCopy(
+            article_id=member,
+            direct=True,
+            joined_through=None,
+            label=finding.label if finding else None,
+            told_apart=distinct.get(pair),
+        )
+
+    ordered = sorted(
+        map(copy, by_id),
+        key=lambda c: (
+            c.article_id != kept,
+            c.told_apart is not None,
+            keep_rank(by_id[c.article_id]),
+        ),
+    )
+    return Group(tuple(ordered), _version(tuple(ordered)))
+
+
+def _told_apart(latest: Iterable[LatestVerdict]) -> dict[frozenset[UUID], LatestVerdict]:
+    """The pairs that are ruled different records now."""
+    return {
+        frozenset({v.article_id, v.kept_article_id}): v for v in latest if v.verdict == "distinct"
+    }
 
 
 def group_count(ends: Iterable[tuple[UUID, UUID]]) -> int:

@@ -38,6 +38,11 @@ class SearchReportRun(BaseModel):
     )
     found: int | None = Field(description="What the source reported; null when not recorded.")
     imported: int
+    repeated: int = Field(
+        default_factory=lambda: 0,
+        description="Of `imported`, further copies of a record of the same file: counted there, and "
+        "only once among the records identified.",
+    )
     refused: int = Field(description="Records of its files that could not be imported.")
     not_found: int = Field(description="Records asked for that the source did not return.")
     unreadable: int = Field(

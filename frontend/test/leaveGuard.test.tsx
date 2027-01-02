@@ -24,6 +24,8 @@ const page = vi.hoisted(() => ({edit: (_dirty: boolean): void => undefined, rewr
 /** While set, the settings page's code is still on its way. */
 const settingsCode = vi.hoisted(() => ({loading: null as null | Promise<void>}));
 
+vi.mock('@/lib/auth/startOver', () => ({startOver: vi.fn(() => closingAsks())}));
+vi.mock('@/config/supabase-env', async (original) => ({...(await original<object>()), SUPABASE_STORAGE_KEY: 'sb-test'}));
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
     auth: {
@@ -101,6 +103,7 @@ vi.mock('@/services/projectsService', async (importOriginal) => ({
 }));
 
 import App from '@/App';
+import {startOver} from '@/lib/auth/startOver';
 import {layout} from '@/lib/copy/layout';
 import {newProject} from '@/lib/copy/newProject';
 import {protocolStart} from '@/lib/copy/protocolStart';
@@ -479,25 +482,25 @@ describe('leave guard: while the question is open', () => {
     await mount('overview', held);
     await ask(signOut, 'overview');
     await act(async () => auth.emit('SIGNED_OUT', null));
-    await screen.findByText('on auth');
-    await waitFor(() => expect(questions()).toHaveLength(0));
+    // The page waits for its person (`AuthContext`), and asks nothing else.
+    await waitFor(() => expect(questions()).toEqual([screen.getByRole('alertdialog', {name: 'Sign in again to go on'})]));
     await settle();
     expect(auth.signOuts).toBe(0);
+    expect(screen.queryByText('on auth')).toBeNull();
   });
 
   it.each([
     {place: 'overview' as const, held: 'text' as const},
     {place: 'overview' as const, held: 'answer' as const},
     {place: 'protocol' as const, held: 'edits' as const},
-  ])('is forgotten when another account takes over $place, holding $held', async ({place, held}) => {
+  ])('is forgotten when another account takes over $place, holding $held, and nothing asks to stay', async ({place, held}) => {
     await mount(place, held);
     await ask(signOut, place);
+    vi.mocked(startOver).mockClear();
     await act(async () => auth.emit('SIGNED_IN', {user: {id: 'u2'}}));
-    await waitFor(() => expect(questions()).toHaveLength(0));
+    await waitFor(() => expect(startOver).toHaveLastReturnedWith(false));
     await settle();
-    expect(auth.signOuts).toBe(0);
-    await signOut.go(place);
-    await waitFor(() => expect(auth.signOuts).toBe(1));
+    expect([questions(), auth.signOuts]).toEqual([[], 0]);
   });
 
   it('a second exit, a project created meanwhile, does not take over the question', async () => {
@@ -521,6 +524,7 @@ describe('leave guard: while the question is open', () => {
   it.each(['protocol', 'run'] as const)('a failed sign-out from %s says so and leaves everything guarded', async (place) => {
     const failed = vi.spyOn(toast, 'error').mockClear();
     auth.error = new Error('network');
+    localStorage.setItem('sb-test', '{}');
     await mount(place, place === 'protocol' ? 'edits and text' : 'text');
     const start = url();
     await ask(signOut, place);
@@ -602,6 +606,33 @@ describe('leave guard: a new project from the sidebar', () => {
 
     await signOut.go('overview');
     expect(await screen.findByRole('alertdialog')).toHaveTextContent(WORDING.text);
+  });
+});
+
+describe('the browser’s Back with something open over the page', () => {
+  const press = () => act(async () => window.history.back());
+
+  it.each([
+    ['a menu', async () => {
+      await userEvent.click(switcher());
+      return () => screen.queryByRole('menu');
+    }],
+    ['a dialog', async () => {
+      await userEvent.click(switcher());
+      await userEvent.click(await screen.findByRole('menuitem', {name: layout.createNewProject}));
+      return () => screen.queryByRole('dialog');
+    }],
+  ])('closes %s first, and only then leaves', async (_what, open) => {
+    await mount('overview', 'nothing');
+    await userEvent.click(rail());
+    await waitFor(() => expect(url()).toBe(SHARED_MOVES[0].lands));
+    const shown = await open();
+    expect(shown()).not.toBeNull();
+    await press();
+    await waitFor(() => expect(shown()).toBeNull());
+    await waitFor(() => expect(url()).toBe(SHARED_MOVES[0].lands));
+    await press();
+    await waitFor(() => expect(url()).toBe(PLACES.overview.path));
   });
 });
 

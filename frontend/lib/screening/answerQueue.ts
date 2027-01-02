@@ -127,6 +127,8 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       settled,
       leaving: (alone !== null && alone.write === null) || (sending !== null && sending.stays && sending.record.id === open?.id),
       notes,
+      // Nobody can answer a record that was skipped, so its note waits for nothing.
+      noteWaits: Object.entries(notes).some(([id, note]) => note.trim() !== '' && !skipped.has(id)),
       failed: failed && {
         kind: failed.write.kind,
         record: failed.write.record,
@@ -251,6 +253,10 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     return {read, kept: false};
   }
 
+  const overtakeSettled = () => {
+    settled = settled && {...settled, isNewest: false};
+  };
+
   function onStored(write: Write, read: ScreeningAssignmentRead, kept: boolean) {
     const {record} = write;
     const first = !started;
@@ -263,7 +269,8 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       if (undoable?.assignment_id === record.id) undoes = null;
     } else if (read.my_decision) {
       write.decisionId = read.my_decision.id;
-      undoes = {assignment_id: record.id, decision_id: read.my_decision.id};
+      // Of an answer stored just now, the list says what its Undo would do once it is read again.
+      undoes = {assignment_id: record.id, decision_id: read.my_decision.id, leaves_included: false};
     }
     if (undoes !== undefined) undoable = undoes;
     listed.set(record, false);
@@ -271,7 +278,8 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     notes = others;
     const {decision, exclusion_reason: reason} = write.body;
     notice = {kind: 'saved', record, decision, exclusionReason: reason ?? null};
-    if (write.kind === 'ruling' && !kept) settled = {record, decision, exclusionReason: reason ?? null, at: deps.now()};
+    if (write.kind !== 'ruling') overtakeSettled();
+    else if (!kept) settled = {record, decision, exclusionReason: reason ?? null, at: deps.now(), isNewest: true};
     if (write.stays && open?.id === record.id) {
       if (write.check) resume = [];
       go(write.check ? (left()[0] ?? null) : following(record));
@@ -452,6 +460,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
         order: null,
       };
       undoable = result.undoable;
+      overtakeSettled();
       // The AI's decision stands again: nobody is asked about the record.
       reopens = assignment.outcome?.kind !== 'ai';
       skipped.delete(undone.id);

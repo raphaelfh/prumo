@@ -37,7 +37,7 @@ import { CommandPalette } from './CommandPalette';
  *             The article title truncates; it is the designated flex cushion.
  *   < 40rem   The controls take a second row, where the chip has room for the
  *             stage word and a reviewer's own figure again, and the back arrow
- *             returns. The bell and the source-panel toggle move into "More
+ *             returns. Finish says only that (PrimaryAction.tsx). The bell and the source-panel toggle move into "More
  *             options" (Utility.tsx); on a phone the Form / Article switch at the
  *             bottom (RunSplitShell) replaces the toggle.
  *
@@ -64,8 +64,9 @@ function Right({ children }: { children: ReactNode }) {
   // PrimaryAction is never clipped. When the cluster genuinely outgrows its
   // half, it pushes and the pager slides left rather than overlapping.
   // Below 40rem the header stacks (HeaderShell `stack`): this track takes the
-  // whole second row, right-aligned, so the controls never clip.
-  return <div className={cn('flex w-full basis-full items-center justify-end gap-2 @[40rem]/headerbar:gap-1 @[40rem]/headerbar:w-auto @[40rem]/headerbar:flex-1 @[40rem]/headerbar:basis-0 @[48rem]/headerbar:gap-2')}>{children}</div>;
+  // whole second row, right-aligned. What does not fit there wraps, so neither
+  // the status nor a control is ever cut.
+  return <div className={cn('flex w-full basis-full flex-wrap items-center justify-end gap-x-1 @[40rem]/headerbar:w-auto @[40rem]/headerbar:flex-nowrap @[40rem]/headerbar:flex-1 @[40rem]/headerbar:basis-0 @[48rem]/headerbar:gap-2')}>{children}</div>;
 }
 
 function RunHeaderRoot({

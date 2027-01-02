@@ -129,7 +129,6 @@ export function ProfileSection() {
                     {fullName ? getInitials(fullName) : <User className="h-4 w-4"/>}
                   </AvatarFallback>
                 </Avatar>
-                <span className="text-[13px] text-muted-foreground">{t('user', 'profileUploadComingSoon')}</span>
               </div>
             </SettingsRow>
 

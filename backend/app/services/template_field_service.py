@@ -49,6 +49,7 @@ from app.schemas.template_structure import (
     TemplateFieldUpdateRequest,
 )
 from app.services.project_template_active_service import ProjectTemplateNotFoundError
+from app.services.repeated_create import hold_new_id
 
 __all__ = [
     "DuplicateEntityKeyError",
@@ -186,9 +187,8 @@ async def _owned_entity_type(
     return entity_type
 
 
-async def owned_field(db: AsyncSession, *, template_id: UUID, field_id: UUID) -> ExtractionField:
-    """The field must live in a section of THIS template."""
-    field = (
+async def _field(db: AsyncSession, *, template_id: UUID, field_id: UUID) -> ExtractionField | None:
+    return (
         await db.execute(
             select(ExtractionField)
             .join(
@@ -201,6 +201,11 @@ async def owned_field(db: AsyncSession, *, template_id: UUID, field_id: UUID) ->
             )
         )
     ).scalar_one_or_none()
+
+
+async def owned_field(db: AsyncSession, *, template_id: UUID, field_id: UUID) -> ExtractionField:
+    """The field must live in a section of THIS template."""
+    field = await _field(db, template_id=template_id, field_id=field_id)
     if field is None:
         raise FieldNotFoundError(f"Field {field_id} not found")
     return field
@@ -234,9 +239,13 @@ async def create_field(
     """Insert a field into a section of the path template."""
     await _owned_template(db, project_id=project_id, template_id=template_id)
     await _owned_entity_type(db, template_id=template_id, entity_type_id=payload.entity_type_id)
+    field_id = await hold_new_id(db, payload.request_id, template_id)
+    made = await _field(db, template_id=template_id, field_id=field_id)
+    if made is not None:
+        return TemplateFieldRead.model_validate(made)
     if await _name_taken(db, entity_type_id=payload.entity_type_id, name=payload.name):
         raise DuplicateFieldNameError(f"Field name '{payload.name}' already exists in this section")
-    field = ExtractionField(**payload.model_dump())
+    field = ExtractionField(id=field_id, **payload.model_dump(exclude={"request_id"}))
     db.add(field)
     await _flush_name_guarded(db)
     return TemplateFieldRead.model_validate(field)

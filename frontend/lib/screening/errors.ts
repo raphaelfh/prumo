@@ -3,7 +3,8 @@
  * `ApiError.code` wins; else the status decides. A mapped key never carries a `{{…}}`
  * placeholder: `screeningErrorMessage` fills nothing, so one would reach the user literally.
  */
-import {ApiError, isNoConnection} from '@/integrations/api/client';
+import {ApiError} from '@/integrations/api/client';
+import {isNoConnection} from '@/lib/error-utils';
 import {engineProblemOfCode, engineProblemSentence} from '@/lib/ai/engineProblem';
 import {t} from '@/lib/copy';
 import type {screening} from '@/lib/copy/screening';

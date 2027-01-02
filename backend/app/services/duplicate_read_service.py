@@ -12,13 +12,17 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_handler import ValidationError
+from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
 from app.repositories.duplicate_repository import (
     CandidateSource,
     DuplicateRepository,
     LatestVerdict,
 )
 from app.repositories.screening_repository import ScreeningRepository
+from app.schemas.common import ApiErrorCode
 from app.schemas.duplicates import (
+    CHOSEN_MIN,
     DuplicateCopyRead,
     DuplicateGroupRead,
     DuplicateGroupsRead,
@@ -27,13 +31,23 @@ from app.schemas.duplicates import (
     DuplicateRemovedRead,
     DuplicateStatusRead,
 )
+from app.schemas.screening import ScreeningPhase
+from app.services.article_read_service import owned_articles
 from app.services.duplicate_check_service import (
     CLOSING,
     DuplicateCheckService,
     stored_moved_pairs,
 )
-from app.services.duplicate_groups import Group, group_count, groups, held_for, stored_finding
+from app.services.duplicate_groups import (
+    Group,
+    group_count,
+    group_of,
+    groups,
+    held_for,
+    stored_finding,
+)
 from app.services.duplicate_rules import (
+    Finding,
     FoundPair,
     WaitingPair,
     live_record,
@@ -41,15 +55,49 @@ from app.services.duplicate_rules import (
     waiting_pairs,
 )
 from app.services.profile_names import profile_names
+from app.services.screening_assignment_states import load_assignments
+from app.services.screening_errors import ScreeningStateError
+from app.services.screening_outcome import by_people
+from app.services.screening_policy import load_policy
 
 # What one group sends, and what one page does; the first group is always sent.
 _GROUP_COPIES = 20
 _PAGE_COPIES = 60
 
+_SCREENED = ("full_text", "title_abstract")
+
 
 async def waiting_groups(db: AsyncSession, project_id: UUID) -> list[Group]:
     """The groups that wait for a person now, in the order they are asked. The one reader."""
     return groups(*await _waiting(db, project_id))
+
+
+async def chosen_group(db: AsyncSession, project_id: UUID, article_ids: Sequence[UUID]) -> Group:
+    """The records a person chose to compare, whether or not a check paired them.
+
+    Nothing of the choice is stored, so the records wait for nobody and none is held: only the
+    answer writes. Raises when one is not in the project, or is removed as a duplicate already.
+    """
+    chosen = await owned_articles(db, project_id=project_id, article_ids=article_ids)
+    if len(chosen) < CHOSEN_MIN:
+        raise ValidationError("Choose different articles to compare")
+    if await ScreeningRepository(db).removed_among(project_id=project_id, article_ids=chosen):
+        raise ScreeningStateError(
+            ApiErrorCode.ARTICLE_REMOVED_DUPLICATE,
+            "One of these articles was already removed as a duplicate.",
+        )
+    repo = DuplicateRepository(db)
+    return group_of(
+        await repo.article_sources(project_id=project_id, article_ids=chosen),
+        await stored_findings(db, project_id),
+        await repo.latest_verdicts(project_id=project_id),
+    )
+
+
+async def stored_findings(db: AsyncSession, project_id: UUID) -> dict[frozenset[UUID], Finding]:
+    """What the last check found between two records, of each pair it stored."""
+    stored = await DuplicateRepository(db).stored_pairs(project_id=project_id)
+    return {frozenset({p.article_id, p.kept_article_id}): stored_finding(p) for p in stored}
 
 
 async def waiting_group_count(db: AsyncSession, project_id: UUID) -> int:
@@ -162,6 +210,50 @@ class DuplicateReadService:
             offset=offset,
             groups=await self._group_reads(project_id, waiting[offset : offset + limit]),
         )
+
+    async def chosen(
+        self, project_id: UUID, user_id: UUID, article_ids: Sequence[UUID]
+    ) -> DuplicateGroupsRead:
+        """:func:`chosen_group`, as a page of one.
+
+        Any record can be asked about here, so a screening answer is told only where ``user_id``
+        may know of it (:meth:`_answers_known`).
+        """
+        group = await chosen_group(self.db, project_id, article_ids)
+        reads = await self._group_reads(project_id, [group])
+        # Asked always: one more query would tell, by its time, that there is an answer to hide.
+        known = await self._answers_known(project_id, user_id, [c.article_id for c in group.copies])
+        for copy in (c for read in reads for c in read.copies if c.work in _SCREENED):
+            copy.work = known.get(copy.article_id)
+        return DuplicateGroupsRead(total=1, offset=0, groups=reads)
+
+    async def _answers_known(
+        self, project_id: UUID, user_id: UUID, article_ids: Sequence[UUID]
+    ) -> dict[UUID, ScreeningPhase]:
+        """The last phase of each article where people reached an outcome or ``user_id`` answered.
+
+        The same statements run whatever stands on the articles: that one is in full text already
+        tells that somebody kept it.
+        """
+        policy = await load_policy(self.db, project_id)
+        known: dict[UUID, ScreeningPhase] = {}
+        for phase in (TITLE_ABSTRACT, FULL_TEXT):
+            ids = await self.screening.live_assignment_ids_by_article(
+                project_id=project_id, phase=phase, article_ids=article_ids
+            )
+            loaded = await load_assignments(
+                self.db,
+                project_id=project_id,
+                phase=phase,
+                assignment_ids=list(ids.values()),
+                every_phase=True,
+            )
+            known |= {
+                snap.article_id: phase
+                for snap in loaded.states(phase, policy).values()
+                if by_people(snap.state) or snap.seats(user_id)
+            }
+        return known
 
     async def groups_among(
         self, project_id: UUID, article_ids: set[UUID]

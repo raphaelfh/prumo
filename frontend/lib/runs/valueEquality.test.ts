@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {decisionMatchesVersion, stableStringify} from '@/lib/runs/valueEquality';
+import {decisionMatchesVersion, sameAnswer, stableStringify} from '@/lib/runs/valueEquality';
 
 describe('stableStringify', () => {
   it('is key-order independent', () => {
@@ -55,5 +55,19 @@ describe('decisionMatchesVersion', () => {
     // The suggestion read path coerces a legacy bare-null proposal to '',
     // while the write path normalizes '' → null before enveloping.
     expect(decisionMatchesVersion({value: null}, '')).toBe(true);
+  });
+});
+
+describe('sameAnswer', () => {
+  it('nothing stored and nothing typed are the same answer', () => {
+    expect(sameAnswer(undefined, '')).toBe(true);
+    expect(sameAnswer(undefined, null)).toBe(true);
+    expect(sameAnswer(undefined, 'x')).toBe(false);
+    expect(sameAnswer('x', '')).toBe(false);
+  });
+
+  it('reads a typed number as the stored one', () => {
+    expect(sameAnswer(5, '5')).toBe(true);
+    expect(sameAnswer({value: 5, unit: 'g'}, {value: '5', unit: 'g'})).toBe(true);
   });
 });

@@ -23,7 +23,7 @@ import {DEFAULT_ENTRY_NOUN} from '@/lib/extraction/entryKey';
 import {entrySlotKey, resolveEntryGroup, writeStoredEntry} from '@/lib/extraction/entrySlots';
 import {
   type ProgressEntityProjection,
-  computeRequiredFieldProgress,
+  computeProgress,
 } from '@/lib/extraction/progress';
 import type {
   ExtractionEntityTypeWithFields,
@@ -56,6 +56,16 @@ export interface UseEntryGroupReturn {
   activeEntryId: string | null;
   setActiveEntryId: (id: string) => void;
   noun: string;
+}
+
+/** The group and every section inside it: what one of its entries is measured on. */
+function groupSections(group: ExtractionEntityTypeWithFields, entityTypes: ExtractionEntityTypeWithFields[]) {
+  const inside = new Set([group.id]);
+  // A Set takes in what is added while it is walked, and each id once: a cycle ends.
+  for (const id of inside) {
+    for (const et of entityTypes) if (et.parent_entity_type_id === id) inside.add(et.id);
+  }
+  return entityTypes.filter((et) => inside.has(et.id));
 }
 
 /** Instance ids in one entry's subtree, including the entry itself. */
@@ -107,24 +117,22 @@ export function useEntryGroup(args: UseEntryGroupArgs): UseEntryGroupReturn {
   };
 
   const entryCards = useMemo(
-    () =>
-      entries.map((entry) => {
-        const progress = computeRequiredFieldProgress(
+    () => {
+      const sections = groupSections(group, entityTypes) as unknown as ProgressEntityProjection[];
+      return entries.map((entry) => {
+        const progress = computeProgress(
           values,
-          entityTypes as unknown as ProgressEntityProjection[],
+          sections,
           subtreeInstanceIds(instances, entry.id),
         );
         return {
           instanceId: entry.id,
           entryName: entry.label ?? '',
-          progress: {
-            completed: progress.completedFields,
-            total: progress.totalFields,
-            percentage: progress.completionPercentage,
-          },
+          progress,
         } satisfies Entry;
-      }),
-    [entries, values, entityTypes, instances],
+      });
+    },
+    [entries, group, values, entityTypes, instances],
   );
 
   return {

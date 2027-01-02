@@ -75,6 +75,8 @@ const COLUMN_WIDTHS_KEY = "articles-list-column-widths-v3";
 
 interface ArticlesListProps {
   articles: LibraryArticle[];
+    /** Left out unless the filter shows them; null when the read failed, and then all are listed. */
+    removedDuplicateIds: readonly string[] | null;
   onArticleClick: (articleId: string) => void;
   projectId: string;
   onArticlesChange: () => void;
@@ -121,6 +123,7 @@ function ToolbarAction({
 
 export function ArticlesList({
                                  articles,
+                                 removedDuplicateIds,
                                  onArticleClick,
                                  projectId,
                                  onArticlesChange,
@@ -178,12 +181,19 @@ export function ArticlesList({
     const [chosenFilterValues, setFilterValues] = useState<FilterValues>(INITIAL_ARTICLES_FILTER_VALUES);
     // The PDF filter needs a known PDF status: without it, it is disabled and set aside.
     const filterValues = mainFileIds ? chosenFilterValues : {...chosenFilterValues, has_main_file: []};
+    const showsRemoved = removedDuplicateIds === null || ((filterValues.removed_duplicates as string[] | undefined) ?? []).length > 0;
+    const listed = useMemo(() => {
+        if (showsRemoved || !removedDuplicateIds?.length) return articles;
+        const removed = new Set(removedDuplicateIds);
+        return articles.filter((article) => !removed.has(article.id));
+    }, [articles, removedDuplicateIds, showsRemoved]);
     const sourceOf = useRecordSource(projectId);
-    const sourceOptions = [...new Set(articles.map((article) => sourceOf(article.id, article.ingestion_source)))]
+    const sourceOptions = [...new Set(listed.map((article) => sourceOf(article.id, article.ingestion_source)))]
         .filter((name) => name !== t('screening', 'sourceUnread'))
         .sort((a, b) => a.localeCompare(b))
         .map((name) => ({value: name, label: name}));
-    const filterFields = ARTICLES_FILTER_FIELDS.map((field) => {
+    const offeredFields = ARTICLES_FILTER_FIELDS.filter((field) => field.id !== 'removed_duplicates' || removedDuplicateIds?.length);
+    const filterFields = offeredFields.map((field) => {
         if (field.id === 'has_main_file') return {...field, disabled: mainFileIds === null};
         return field.id === 'ingestion_source' ? {...field, options: sourceOptions} : field;
     });
@@ -265,8 +275,8 @@ export function ArticlesList({
         setFilterValues(INITIAL_ARTICLES_FILTER_VALUES);
     };
 
-    // Suggestions of the filter panel (derived from articles)
-    const facetedValues = articleFacets(articles);
+    // Suggestions of the filter panel (derived from the listed articles)
+    const facetedValues = articleFacets(listed);
 
     const activeFiltersList = buildActiveFiltersList(ARTICLES_FILTER_FIELDS, filterValues);
 
@@ -320,9 +330,9 @@ export function ArticlesList({
     onArticlesChange();
   };
 
-  // The selection can outlive its rows (deleted from a row menu, removed by a refetch);
-  // the server refuses a batch with an unknown id, so bulk actions send only ids still listed.
-  const listedIds = new Set(articles.map(a => a.id));
+  // The selection can outlive its rows (deleted from a row menu, removed by a refetch or as a duplicate):
+  // what is counted, exported and sent is only what the list still holds.
+  const listedIds = new Set(listed.map(a => a.id));
   const selectedListedIds = Array.from(selectedArticles).filter(id => listedIds.has(id));
 
   // Delete multiple articles
@@ -360,8 +370,8 @@ export function ArticlesList({
   // kept: useMemo, because the compiler merges these calls with the filter below
   // and would sort and lower-case all 25,000 articles again on every key press.
   const sortedArticles = useMemo(
-    () => sortArticles(articles, sortField, sortDirection, mainFileIds),
-    [articles, sortField, sortDirection, mainFileIds],
+    () => sortArticles(listed, sortField, sortDirection, mainFileIds),
+    [listed, sortField, sortDirection, mainFileIds],
   );
   const searching = searchTerm !== '';
   // The first search reads the abstracts; they stay for the next one.
@@ -374,31 +384,31 @@ export function ArticlesList({
   const extras = useArticleExtras(projectId, extraColumns);
   const isReadingExtras = extraColumns.length > 0 && (extras.isPending || extras.isPlaceholderData);
   const searchTexts = useMemo(
-    () => (searching ? articleSearchTexts(articles, extras.data) : null),
-    [searching, articles, extras.data],
+    () => (searching ? articleSearchTexts(listed, extras.data) : null),
+    [searching, listed, extras.data],
   );
   const filteredArticles = filterArticles(sortedArticles, {searchTerm, searchTexts, values: filterValues, mainFileIds, sourceOf});
 
-    const canExport = filteredArticles.length > 0 || selectedArticles.size > 0;
+    const canExport = filteredArticles.length > 0 || selectedListedIds.length > 0;
 
+  // Of the rows shown only: what was selected under another filter stays selected, and is counted.
+  const areAllShownSelected = filteredArticles.length > 0 && filteredArticles.every(a => selectedArticles.has(a.id));
   const handleSelectAll = (checked: boolean) => {
-    if (checked) {
-      setSelectedArticles(new Set(filteredArticles.map(a => a.id)));
-    } else {
-      setSelectedArticles(new Set());
+    const next = new Set(selectedArticles);
+    for (const {id} of filteredArticles) {
+      if (checked) next.add(id);
+      else next.delete(id);
     }
+    setSelectedArticles(next);
   };
 
-    const hasActiveListFilters = activeFiltersList.length > 0 || !!searchTerm.trim();
     useListKeyboardShortcuts({
         searchInputRef,
         setFilterPopoverOpen,
         filterPopoverOpen,
         deselectAll: () => setSelectedArticles(new Set()),
-        selectedCount: selectedArticles.size,
-        hasActiveFilters: hasActiveListFilters,
-        selectAll: () => setSelectedArticles(new Set(filteredArticles.map(a => a.id))),
-        selectFiltered: () => setSelectedArticles(new Set(filteredArticles.map(a => a.id))),
+        selectedCount: selectedListedIds.length,
+        selectAll: () => handleSelectAll(true),
     });
 
     const showEmpty = filteredArticles.length === 0 && articles.length === 0;
@@ -439,7 +449,7 @@ export function ArticlesList({
                           <TableRow aria-rowindex={1} className="hover:bg-transparent border-b border-border/40 h-8">
                               <TableHead className="w-[40px] min-w-[40px] px-2 py-1.5 text-left align-middle">
                                   <Checkbox
-                                      checked={selectedArticles.size === filteredArticles.length && filteredArticles.length > 0}
+                                      checked={areAllShownSelected}
                                       onCheckedChange={handleSelectAll}
                                       aria-label={t('articles', 'listSelectAll')}
                                   />
@@ -506,6 +516,7 @@ export function ArticlesList({
                         <ListToolbarSearch
                             ref={searchInputRef}
                             placeholder={t('articles', 'listSearchPlaceholder')}
+                            shortcut={['mod', 'F']}
                             value={searchTerm}
                             onChange={setSearchTerm}
                         />
@@ -571,16 +582,16 @@ export function ArticlesList({
                             className="bg-foreground text-background hover:bg-foreground/90 hover:text-background"
                         />
                         <ExternalSelectionEntry projectId={projectId} isManager={isManager}/>
-                        <div className="flex items-center gap-2 shrink-0 ml-auto">
-                            {selectedArticles.size === 0 ? (
+                        <div className="flex items-center gap-2 ml-auto max-w-full shrink-0">
+                            {selectedListedIds.length === 0 ? (
                                 <ListCount
                                     visible={filteredArticles.length}
-                                    total={articles.length}
-                                    label={articles.length === 1 ? t('articles', 'listArticle') : t('articles', 'listArticles')}
+                                    total={listed.length}
+                                    label={listed.length === 1 ? t('articles', 'listArticle') : t('articles', 'listArticles')}
                                 />
                             ) : (
                                 <ArticlesSelectionBar
-                                    projectId={projectId} articleIds={selectedListedIds} selectedCount={selectedArticles.size}
+                                    projectId={projectId} articleIds={selectedListedIds}
                                     isManager={isManager} deleting={deleting} onDelete={() => setBulkDeleteDialogOpen(true)}
                                     onSelected={() => { setSelectedArticles(new Set()); onArticlesChange(); }}
                                 />
@@ -598,6 +609,10 @@ export function ArticlesList({
 
             {pdfStatusFailed && (
                 <p role="alert" className="shrink-0 text-[13px] text-destructive">{t('articles', 'listPdfStatusFailed')}</p>
+            )}
+
+            {removedDuplicateIds === null && (
+                <p role="alert" className="shrink-0 text-[13px] text-destructive">{t('articles', 'listRemovedUnread')}</p>
             )}
 
             <ArticleExtrasNotice
@@ -632,8 +647,8 @@ export function ArticlesList({
                 onOpenChange={setExportDialogOpen}
                 projectId={projectId}
                 currentListIds={filteredArticles.map((a) => a.id)}
-                selectedIds={Array.from(selectedArticles)}
-                defaultArticleScope={selectedArticles.size > 0 ? "selected" : "current_list"}
+                selectedIds={selectedListedIds}
+                defaultArticleScope={selectedListedIds.length > 0 ? "selected" : "current_list"}
             />
 
       <ArticlesListDialogs

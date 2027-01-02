@@ -1,7 +1,7 @@
 /**
  * Loads a project-level QA template (a clone of a global PROBAST/QUADAS-2)
  * along with its domains and fields. Used by QualityAssessmentFullScreen
- * once `useQAAssessmentSession` has resolved the project_template_id, so
+ * once `useRunSession` has resolved the project_template_id, so
  * the form renders against the entity_type/field ids that proposals will
  * reference (not the global template ids).
  */

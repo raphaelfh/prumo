@@ -1,4 +1,5 @@
 /** The words of a project's team: what a failed change says, and the invitation a manager sends. */
+import {isNoConnection} from '@/lib/error-utils';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {formatLocalDate} from '@/lib/format-date';
@@ -23,6 +24,7 @@ export function teamErrorMessage(error: Error): string {
 
 /** A refused invitation, acceptance or decline. */
 export function invitationErrorMessage(error: Error): string {
+  if (isNoConnection(error)) return error.message;
   if (error instanceof ApiError) {
     if (error.code === 'ALREADY_MEMBER') return t('invitations', 'errMember');
     // Missing and somebody else's are one answer: for the person both mean that it is gone.

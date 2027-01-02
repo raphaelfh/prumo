@@ -70,7 +70,11 @@ from app.services.extraction_batch_guards import (
     runs_with_owner_live_attempt,
 )
 from app.services.extraction_run_write import RunWriteError, open_run_for_write
-from app.services.hitl_session_service import HITLSessionInputError, HITLSessionService
+from app.services.hitl_session_service import (
+    ArticleNotInProjectError,
+    HITLSessionInputError,
+    HITLSessionService,
+)
 from app.services.project_template_active_service import (
     ProjectTemplateNotFoundError,
     owned_template,
@@ -296,6 +300,7 @@ class ExtractionBatchDispatcher:
                 job_id=str(uuid4()),
             )
         except (
+            ArticleNotInProjectError,
             HITLSessionInputError,
             NotFoundError,
             ConflictError,

@@ -49,6 +49,7 @@ from app.schemas.template_structure import (
     SectionUpdateRequest,
 )
 from app.services.project_template_active_service import owned_template
+from app.services.repeated_create import hold_new_id
 
 # Constraint names duplicated as literals on purpose: both are frozen by
 # shipped migrations (0016 partial unique index; baseline FK) and the
@@ -115,12 +116,10 @@ class SectionCardinalityInUseError(Exception):
     un-completable. The message names the section label."""
 
 
-async def owned_section(
+async def _section(
     db: AsyncSession, *, template_id: UUID, section_id: UUID
-) -> ExtractionEntityType:
-    """BOLA guard: the section must belong to THIS template (project
-    lineage) — a foreign or global-lineage id 404s identically."""
-    section = (
+) -> ExtractionEntityType | None:
+    return (
         await db.execute(
             select(ExtractionEntityType).where(
                 ExtractionEntityType.id == section_id,
@@ -128,6 +127,14 @@ async def owned_section(
             )
         )
     ).scalar_one_or_none()
+
+
+async def owned_section(
+    db: AsyncSession, *, template_id: UUID, section_id: UUID
+) -> ExtractionEntityType:
+    """BOLA guard: the section must belong to THIS template (project
+    lineage) — a foreign or global-lineage id 404s identically."""
+    section = await _section(db, template_id=template_id, section_id=section_id)
     if section is None:
         raise SectionNotFoundError(f"Section {section_id} not found")
     return section
@@ -145,6 +152,10 @@ async def create_section(
     Raises ProjectTemplateNotFoundError / SectionNotFoundError (BOLA) or
     SectionParentMustRepeatError (the named parent is not an entry group)."""
     await owned_template(db, project_id=project_id, template_id=template_id)
+    section_id = await hold_new_id(db, payload.request_id, template_id)
+    made = await _section(db, template_id=template_id, section_id=section_id)
+    if made is not None:
+        return SectionRead.model_validate(made)
     if payload.parent_entity_type_id is not None:
         parent = await owned_section(
             db, template_id=template_id, section_id=payload.parent_entity_type_id
@@ -160,6 +171,7 @@ async def create_section(
         .scalar_subquery()
     )
     section = ExtractionEntityType(
+        id=section_id,
         project_template_id=template_id,
         template_id=None,
         name=payload.name,

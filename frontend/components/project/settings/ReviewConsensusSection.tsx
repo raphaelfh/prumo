@@ -7,7 +7,6 @@
  * line makes that explicit.
  */
 
-import { useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -28,10 +27,10 @@ import { useProjectTemplates } from '@/hooks/hitl/useProjectTemplates';
 import { useProjectMemberRole } from '@/hooks/useProjectMemberRole';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useComparisonPermissions } from '@/hooks/shared/useComparisonPermissions';
-import type { HitlConfigPayload } from '@/services/hitlConfigService';
 
 import { ConsensusConfigForm } from './ConsensusConfigForm';
 import { TemplateConsensusOverride } from './TemplateConsensusOverride';
+import { useConsensusDraft } from './useConsensusDraft';
 
 interface ReviewConsensusSectionProps {
   projectId: string;
@@ -67,33 +66,11 @@ export function ReviewConsensusSection({
     ...(qaTemplates.data ?? []),
   ].sort((a, b) => a.name.localeCompare(b.name));
 
-  const [draft, setDraft] = useState<HitlConfigPayload>(() =>
-    projectConfig.data
-      ? {
-          reviewer_count: projectConfig.data.reviewer_count,
-          consensus_rule: projectConfig.data.consensus_rule,
-          arbitrator_id: projectConfig.data.arbitrator_id,
-        }
-      : {
-          reviewer_count: 1,
-          consensus_rule: 'unanimous',
-          arbitrator_id: null,
-        },
+  const {draft, setDraft, isIncomplete, save} = useConsensusDraft(
+    projectConfig.data,
+    upsertProject.mutateAsync,
+    t('consensus', 'saveSuccessProject'),
   );
-
-  // Re-hydrate the draft when the server config (re)loads — adjusted during
-  // render instead of via effect.
-  const [prevConfigData, setPrevConfigData] = useState(projectConfig.data);
-  if (projectConfig.data !== prevConfigData) {
-    setPrevConfigData(projectConfig.data);
-    if (projectConfig.data) {
-      setDraft({
-        reviewer_count: projectConfig.data.reviewer_count,
-        consensus_rule: projectConfig.data.consensus_rule,
-        arbitrator_id: projectConfig.data.arbitrator_id,
-      });
-    }
-  }
 
   const projectIsCustomized = projectConfig.data
     ? projectConfig.data.scope_kind === 'project'
@@ -103,25 +80,7 @@ export function ReviewConsensusSection({
   const showSystemDefault =
     projectConfig.data !== undefined && projectConfig.data.scope_kind !== 'project';
 
-  const isArbitratorIncomplete =
-    draft.consensus_rule === 'arbitrator' && !draft.arbitrator_id;
-  const saveDisabled =
-    !isManager ||
-    upsertProject.isPending ||
-    isArbitratorIncomplete;
-
-  const handleSaveProject = async () => {
-    try {
-      await upsertProject.mutateAsync(draft);
-      toast.success(t('consensus', 'saveSuccessProject'));
-    } catch (err) {
-      toast.error(
-        `${t('consensus', 'saveError')}: ${
-          err instanceof Error ? err.message : 'unknown error'
-        }`,
-      );
-    }
-  };
+  const saveDisabled = !isManager || upsertProject.isPending || isIncomplete;
 
   const handleClearProject = async () => {
     try {
@@ -189,7 +148,7 @@ export function ReviewConsensusSection({
                   {t('consensus', 'resetProjectDefault')}
                 </Button>
               )}
-              <Button size="sm" onClick={handleSaveProject} disabled={saveDisabled}>
+              <Button size="sm" onClick={() => void save()} disabled={saveDisabled}>
                 {upsertProject.isPending
                   ? t('consensus', 'saving')
                   : t('consensus', 'saveProjectDefault')}

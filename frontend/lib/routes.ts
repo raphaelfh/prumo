@@ -28,6 +28,9 @@ export function safeReturnPath(from: unknown): string {
   return url.origin === window.location.origin ? `${url.pathname}${url.search}${url.hash}` : "/";
 }
 
+/** One's own name, picture and preferences. */
+export const PROFILE_HREF = "/settings?tab=profile";
+
 /** One's own keys and accounts at other services. */
 export const INTEGRATIONS_HREF = "/settings?tab=integrations";
 

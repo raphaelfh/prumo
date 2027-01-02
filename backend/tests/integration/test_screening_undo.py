@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -21,6 +21,7 @@ from app.models.screening import (
 )
 from app.services.screening_outcome import HOLD
 from tests.integration.conftest import SEED
+from tests.integration.helpers.form_answers import extract_article, propose_in_form
 from tests.integration.helpers.screening_ai_fixtures import request
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
@@ -126,6 +127,7 @@ def _code(response: Response) -> tuple[int, str]:
 
 NOT_LAST = (409, "SCREENING_NOT_LAST_ANSWER")
 CLOSED = (409, "SCREENING_UNDO_CLOSED")
+FINAL = (409, "SCREENING_DECISION_FINAL")
 
 
 async def test_undo_brings_the_earlier_answer_back_then_nothing(db_session: AsyncSession) -> None:
@@ -140,12 +142,96 @@ async def test_undo_brings_the_earlier_answer_back_then_nothing(db_session: Asyn
 
     assert data["assignment"]["my_decision"]["id"] == first
     assert data["assignment"]["outcome"]["decision"] == "include"
-    assert data["undoable"] == {"decision_id": first, "assignment_id": str(assignment)}
+    assert data["undoable"] == {
+        "decision_id": first,
+        "assignment_id": str(assignment),
+        "leaves_included": False,  # no form of it has answers
+    }
 
     data = await _undone(db, reviewer, project_id, first)
 
     assert data["assignment"]["my_decision"] is None
     assert (data["assignment"]["status"], data["undoable"]) == ("awaiting_me", None)
+
+
+async def _leaves(db: AsyncSession, user: UUID, project_id: UUID) -> bool:
+    data = await _get(db, user, project_id, "screening/records?phase=title_abstract")
+    return data["undoable"]["leaves_included"]
+
+
+async def test_undo_says_whether_an_article_with_form_answers_leaves_the_included_ones(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await _project(db, "one_person")
+    reviewer = await add_member(db, project_id, "reviewer")
+    article, assignment = await _record(db, project_id)
+
+    await _answer(db, reviewer, assignment, "include")
+    assert not await _leaves(db, reviewer, project_id)  # no form of it has answers
+    await propose_in_form(db, project_id, article)
+    assert not await _leaves(db, reviewer, project_id)  # the AI proposed, nobody answered
+    await extract_article(db, project_id, article)
+    assert await _leaves(db, reviewer, project_id)
+    response = await _decide(db, reviewer, assignment, "include", rationale="Adults only")
+    noted = response.json()["data"]["my_decision"]["id"]
+    assert not await _leaves(db, reviewer, project_id)  # the first answer comes back, an include
+
+    data = await _undone(db, reviewer, project_id, noted)
+
+    assert data["assignment"]["outcome"]["decision"] == "include"
+    assert data["undoable"]["leaves_included"]
+    await _answer(db, reviewer, assignment, "exclude")
+    assert not await _leaves(db, reviewer, project_id)  # it is not included now
+
+
+async def test_answers_of_one_person_under_a_choice_of_two_people(
+    db_session: AsyncSession,
+) -> None:
+    """They stand, and their author can only take back the newest: of that one alone is it told,
+    after each Undo anew, that a form has answers."""
+    db = db_session
+    project_id = await _project(db, "one_person")
+    reviewer = await add_member(db, project_id, "reviewer")
+    records = [await _record(db, project_id, title) for title in ("A", "B", "C")]
+    answers = [await _answer(db, reviewer, assignment, "include") for _, assignment in records]
+    for article, _ in records[:2]:
+        await extract_article(db, project_id, article)
+
+    async def told() -> list[bool]:
+        data = await _get(db, reviewer, project_id, "screening/records?phase=title_abstract")
+        by_id = {row["article_id"]: row for row in data["rows"]}
+        rows = [by_id[str(article)] for article, _ in records]
+        assert {row["status"] for row in rows} == {"included"}
+        return [row["form_answers"] for row in rows]
+
+    assert await told() == [True, True, False]  # one person: each answer can be replaced
+    await set_policy(
+        db, project_id, title_abstract="two_people", at=datetime.now(UTC) + timedelta(seconds=1)
+    )
+
+    assert await told() == [False, False, False]
+    assert _code(await _decide(db, reviewer, records[0][1], "exclude")) == FINAL
+    assert not await _leaves(db, reviewer, project_id)
+    data = await _undone(db, reviewer, project_id, answers[2])
+    assert data["undoable"] == {
+        "decision_id": answers[1],
+        "assignment_id": str(records[1][1]),
+        "leaves_included": True,
+    }
+
+
+async def test_undo_before_full_text_takes_nothing_out_of_the_included_ones(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await _project(db, "one_person", "one_person")
+    reviewer = await add_member(db, project_id, "reviewer")
+    article, assignment = await _record(db, project_id)
+    await extract_article(db, project_id, article)
+    await _answer(db, reviewer, assignment, "include")
+
+    assert not await _leaves(db, reviewer, project_id)
 
 
 async def test_two_undos_walk_back_across_records_and_one_sent_twice_is_refused(
@@ -161,7 +247,11 @@ async def test_two_undos_walk_back_across_records_and_one_sent_twice_is_refused(
 
     assert _code(await _undo(db, reviewer, project_id, older)) == NOT_LAST
     data = await _undone(db, reviewer, project_id, newer)
-    assert data["undoable"] == {"decision_id": older, "assignment_id": str(first_record)}
+    assert data["undoable"] == {
+        "decision_id": older,
+        "assignment_id": str(first_record),
+        "leaves_included": False,
+    }
     assert _code(await _undo(db, reviewer, project_id, newer)) == NOT_LAST
     await _undone(db, reviewer, project_id, older)
 
@@ -272,7 +362,11 @@ async def test_records_say_what_can_be_undone_for_their_phase(db_session: AsyncS
     phased = await _get(db, reviewer, project_id, "screening/records?phase=title_abstract")
     unphased = await _get(db, reviewer, project_id, "screening/records")
 
-    assert phased["undoable"] == {"decision_id": answer, "assignment_id": str(assignment)}
+    assert phased["undoable"] == {
+        "decision_id": answer,
+        "assignment_id": str(assignment),
+        "leaves_included": False,  # one of two answers: not included yet
+    }
     assert unphased["undoable"] is None
     await db.execute(
         text("UPDATE public.project_members SET role = 'viewer' WHERE user_id = :u"),

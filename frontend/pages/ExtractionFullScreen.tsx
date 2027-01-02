@@ -13,6 +13,7 @@ import {useEffect, useMemo, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
 import {Link, useNavigate, useParams} from 'react-router';
 import {toast} from 'sonner';
+import {NoFormNote} from '@/components/runs/NoFormNote';
 import {RunScreenSkeleton} from '@/components/runs/RunScreenSkeleton';
 
 import {Button} from '@/components/ui/button';
@@ -29,9 +30,8 @@ import {
 import {useProjectTemplates} from '@/hooks/hitl/useProjectTemplates';
 import {useCurrentUser} from '@/hooks/useCurrentUser';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
-import {useExtractionSession} from '@/hooks/extraction/useExtractionSession';
+import {useRunSession} from '@/hooks/runs/useRunSession';
 import {useFinalizedExtractionRun} from '@/hooks/extraction/useFinalizedExtractionRun';
-import {useExtractionProgress} from '@/hooks/extraction/useExtractionProgress';
 import {useAISuggestions} from '@/hooks/extraction/ai/useAISuggestions';
 import {useRunAIExtraction} from '@/hooks/extraction/ai/useRunAIExtraction';
 import {useAddEntry} from '@/hooks/extraction/useAddEntry';
@@ -47,14 +47,15 @@ import {
 } from '@/hooks/runs/useRunLifecycleScreen';
 
 import {DEFAULT_ENTRY_NOUN, displayEntryKey, entryKeyOf, keyFieldOf} from '@/lib/extraction/entryKey';
+import {formQuestions} from '@/lib/extraction/formQuestions';
+import {computeProgress, entriesByType} from '@/lib/extraction/progress';
 import {entrySlotKey, entrySlotsShowing} from '@/lib/extraction/entrySlots';
 import {entityTypesFromRunView, instancesFromRunView} from '@/lib/extraction/runViewAdapters';
 import {resolveExtractionViewState} from '@/lib/extraction/extractionViewState';
 import {withReviewDecisionStatus} from '@/lib/extraction/proposalDecisionState';
 import {countActionableSuggestions} from '@/lib/ai-extraction/suggestionUtils';
 import {isRunEditable, mayAnswer} from '@/lib/runs/editability';
-import {noFormText} from '@/lib/runs/openFailure';
-import {emptyQuestions, requiredCoordKeys} from '@/lib/runs/requiredCoords';
+import {requiredCoordKeys} from '@/lib/runs/requiredCoords';
 import {firstPendingInstanceId} from '@/lib/runs/suggestionLocate';
 import {t} from '@/lib/copy';
 import type {ExtractionRunStage} from '@/types/ai-extraction';
@@ -105,11 +106,11 @@ export default function ExtractionFullScreen() {
   // Open / resume the HITL session for this (article × project_template): the
   // backend ensures an extraction Run exists, seeds top-level instances, and
   // parks it in `extract` so autosave can fire immediately.
-  const sessionResult = useExtractionSession({
+  const sessionResult = useRunSession({
+    kind: 'extraction',
     projectId,
     articleId,
     projectTemplateId: template?.id,
-    enabled: !!projectId && !!articleId && !!template?.id,
   });
   const activeRunId = sessionResult.session?.runId ?? null;
 
@@ -138,7 +139,7 @@ export default function ExtractionFullScreen() {
   // The one AI kickoff gate, computed here and threaded down: hidden while
   // the role loads, when no membership was found, and for a viewer.
   const {role, loading: roleLoading} = useProjectMemberRole(projectId ?? '');
-  const canRunAI = !roleLoading && role !== null && mayAnswer(runDetail, role);
+  const canRunAI = !roleLoading && role !== null && role !== 'viewer' && !runDetail?.removed_duplicate;
 
   // The comparison access + the viewer write gate.
   const permissions = useComparisonPermissions(projectId || '', currentUserId, 'extraction');
@@ -165,10 +166,7 @@ export default function ExtractionFullScreen() {
     enabled: !!articleId && !!template?.id && (!activeRunId || isFinalized),
   });
 
-  // Progress over the materialised instances, so optional cardinality='many'
-  // entities with no instances don't strand the form below the gate.
-  const { completedFields, totalFields, completionPercentage } =
-    useExtractionProgress(values, entityTypes, instances);
+  const progress = computeProgress(values, entityTypes, entriesByType(instances));
 
   // AI suggestions over the run's own instances. A rejected suggestion clears
   // the field and autosave persists the clear.
@@ -193,10 +191,15 @@ export default function ExtractionFullScreen() {
     runDetail && !permissions.loading ? !!reviewTable : null,
   );
 
+  // Which entry each rendered group is showing. Held here, not inside the
+  // sections, because the nav rail scopes a nested section's progress to the
+  // entry the form is showing.
+  const [activeEntries, setActiveEntries] = useState<Record<string, string>>({});
+
   const lifecycle = useRunLifecycleScreen({
     kind: 'extraction',
-    ownLeft: totalFields - completedFields,
-    empty: emptyQuestions(instances, entityTypes, values),
+    ownLeft: progress.requiredLeft,
+    questions: formQuestions({articleId: articleId ?? '', entityTypes, instances, values, activeEntries}),
     projectId,
     runId: activeRunId,
     runDetail,
@@ -206,7 +209,7 @@ export default function ExtractionFullScreen() {
     unkept: runValues.unkept,
     keepPublished: runValues.keepPublished,
     saveNow,
-    goToNextArticle: worklist.goToNextArticle,
+    worklist,
     requiredCoords: requiredCoordKeys(instances, entityTypes),
     refetchSession: sessionResult.refetch,
     refreshReaders: refreshFinalizedRun,
@@ -265,10 +268,6 @@ export default function ExtractionFullScreen() {
     }
   }, [dataError, projectId, navigate, exitRoute]);
 
-  // Which entry each rendered group is showing. Held here, not inside the
-  // sections, because the nav rail scopes a nested section's progress to the
-  // entry the form is showing.
-  const [activeEntries, setActiveEntries] = useState<Record<string, string>>({});
   const setActiveEntry = (slot: string, entryId: string) =>
     setActiveEntries((prev) => (prev[slot] === entryId ? prev : {...prev, [slot]: entryId}));
 
@@ -329,7 +328,6 @@ export default function ExtractionFullScreen() {
   const viewState = resolveExtractionViewState({
     bootstrapLoading: loading,
     hasTemplate: !!template,
-    listed: !!article,
     runDetailLoaded: !!runDetail,
     sessionError: sessionResult.error,
     noForm: sessionResult.noForm,
@@ -354,14 +352,10 @@ export default function ExtractionFullScreen() {
   }
 
   if (viewState.kind === 'no-form') {
-    const text = noFormText(viewState.reason);
     return (
-      <div className="h-full flex items-center justify-center p-4" data-testid={viewState.reason}>
-        <div className="text-center space-y-4 max-w-md">
-          <div className="space-y-2">
-            <h3 className="text-lg font-semibold">{text.title}</h3>
-            <p className="text-muted-foreground">{text.desc}</p>
-          </div>
+      <div className="h-full flex items-center justify-center p-4">
+        <div className="text-center">
+          <NoFormNote reason={viewState.reason} />
           <Button variant="outline" onClick={worklist.exit}>{t('common', 'back')}</Button>
         </div>
       </div>
@@ -487,7 +481,7 @@ export default function ExtractionFullScreen() {
         projectId={projectId || ''}
         articleId={articleId || ''}
         title={article?.title ?? ''}
-        progress={{ completed: completedFields, total: totalFields, pct: completionPercentage }}
+        progress={{ completed: progress.requiredTotal - progress.requiredLeft, total: progress.requiredTotal }}
         values={runValues}
         ai={{
           pendingCount: isFinalized ? 0 : aiPendingCount,
@@ -513,7 +507,6 @@ export default function ExtractionFullScreen() {
         consensus={{
           entityTypes,
           instances,
-          formValues: values,
           // A deeper history window (50) so adopted versions rarely fall
           // outside it; a not-yet-loaded/failed map passes null so no coord mislabels.
           aiTrace: {

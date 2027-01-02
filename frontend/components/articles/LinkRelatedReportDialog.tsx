@@ -12,7 +12,16 @@ import {useState} from 'react';
 import {ReportCompareTable} from '@/components/articles/ReportCompareTable';
 import {ReportPicker} from '@/components/articles/ReportPicker';
 import {Button} from '@/components/ui/button';
-import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogError,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
@@ -107,68 +116,70 @@ export function LinkRelatedReportDialog({projectId, current, study, linkedLabels
           <DialogDescription>{t('studies', 'linkDialogDescription')}</DialogDescription>
         </DialogHeader>
 
-        <ReportPicker
-          projectId={projectId}
-          currentId={current.id}
-          linkedLabels={linkedLabels}
-          query={query}
-          onQueryChange={setQuery}
-          selectedId={selected?.id ?? null}
-          onSelect={(next) => {
-            setSelected(next);
-            setErrorKey(null);
-          }}
-        />
+        <DialogBody className="space-y-3">
+          <ReportPicker
+            projectId={projectId}
+            currentId={current.id}
+            linkedLabels={linkedLabels}
+            query={query}
+            onQueryChange={setQuery}
+            selectedId={selected?.id ?? null}
+            onSelect={(next) => {
+              setSelected(next);
+              setErrorKey(null);
+            }}
+          />
 
-        {selected && (
-          <div className="flex flex-col gap-3">
-            <ReportCompareTable current={current} selected={identityOfArticle(selected)} />
+          {selected && (
+            <div className="flex flex-col gap-3">
+              <ReportCompareTable current={current} selected={identityOfArticle(selected)} />
 
-            {!study && (
+              {!study && (
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="study-label">{t('studies', 'labelLabel')}</Label>
+                  <Input
+                    id="study-label"
+                    value={label ?? current.title.slice(0, STUDY_LABEL_MAX)}
+                    maxLength={STUDY_LABEL_MAX}
+                    disabled={pending}
+                    onChange={(event) => setLabel(event.target.value)}
+                  />
+                </div>
+              )}
+
               <div className="flex flex-col gap-1">
-                <Label htmlFor="study-label">{t('studies', 'labelLabel')}</Label>
-                <Input
-                  id="study-label"
-                  value={label ?? current.title.slice(0, STUDY_LABEL_MAX)}
-                  maxLength={STUDY_LABEL_MAX}
-                  disabled={pending}
-                  onChange={(event) => setLabel(event.target.value)}
-                />
+                <Label htmlFor="study-role">{t('studies', 'roleLabel')}</Label>
+                <Select value={role} disabled={pending} onValueChange={(next) => setRole(next as Role)}>
+                  <SelectTrigger id="study-role" aria-label={t('studies', 'roleLabel')}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {!hasPrimary && <SelectItem value="primary">{t('studies', 'rolePrimary')}</SelectItem>}
+                    <SelectItem value="secondary">{t('studies', 'roleSecondary')}</SelectItem>
+                  </SelectContent>
+                </Select>
+                {!study && <p className="text-xs text-muted-foreground">{t('studies', 'roleHintNew')}</p>}
               </div>
-            )}
 
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="study-role">{t('studies', 'roleLabel')}</Label>
-              <Select value={role} disabled={pending} onValueChange={(next) => setRole(next as Role)}>
-                <SelectTrigger id="study-role" aria-label={t('studies', 'roleLabel')}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {!hasPrimary && <SelectItem value="primary">{t('studies', 'rolePrimary')}</SelectItem>}
-                  <SelectItem value="secondary">{t('studies', 'roleSecondary')}</SelectItem>
-                </SelectContent>
-              </Select>
-              {!study && <p className="text-xs text-muted-foreground">{t('studies', 'roleHintNew')}</p>}
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="study-justification">{t('studies', 'justificationLabel')}</Label>
+                <Textarea
+                  id="study-justification"
+                  value={justification}
+                  maxLength={JUSTIFICATION_MAX}
+                  disabled={pending}
+                  onChange={(event) => setJustification(event.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">{t('studies', 'justificationHint')}</p>
+              </div>
             </div>
-
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="study-justification">{t('studies', 'justificationLabel')}</Label>
-              <Textarea
-                id="study-justification"
-                value={justification}
-                maxLength={JUSTIFICATION_MAX}
-                disabled={pending}
-                onChange={(event) => setJustification(event.target.value)}
-              />
-              <p className="text-xs text-muted-foreground">{t('studies', 'justificationHint')}</p>
-            </div>
-          </div>
-        )}
+          )}
+        </DialogBody>
 
         {errorKey && (
-          <p role="alert" className="text-[13px] text-destructive">
-            {t('studies', errorKey)}
-          </p>
+          <DialogError>
+            <p>{t('studies', errorKey)}</p>
+          </DialogError>
         )}
 
         <DialogFooter>

@@ -67,7 +67,7 @@ function renderList(articles: Article[]) {
     };
     render(
         <MemoryRouter>
-            <ArticlesList
+            <ArticlesList removedDuplicateIds={[]}
                 articles={articles}
                 projectId="p1"
                 {...handlers}

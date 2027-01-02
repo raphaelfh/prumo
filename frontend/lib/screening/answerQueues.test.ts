@@ -6,6 +6,7 @@ import type {AnswerQueueDeps} from '@/lib/screening/answerQueueTypes';
 import {
   answerQueueOf,
   anyUnsavedAnswer,
+  anyUnsavedNote,
   clearAnswerQueues,
   watchRefusals,
   watchUnsavedAnswers,
@@ -46,6 +47,17 @@ describe('one queue per person, project and phase', () => {
     expect(anyUnsavedAnswer()).toBe(true);
     await pass(300);
     expect(anyUnsavedAnswer()).toBe(false);
+  });
+
+  it('a note counts from its first letter until its answer is stored', async () => {
+    answerQueueOf('u1', 'p1', 'title_abstract', make);
+    queue.keepNote('r1', ' ');
+    expect(anyUnsavedNote()).toBe(false);
+    queue.keepNote('r1', 'Small sample');
+    expect([anyUnsavedNote(), anyUnsavedAnswer()]).toEqual([true, false]);
+    press('exclude', {note: 'Small sample'});
+    await pass(300);
+    expect(anyUnsavedNote()).toBe(false);
   });
 
   it('tells each refusal once, before the answers count as saved', async () => {

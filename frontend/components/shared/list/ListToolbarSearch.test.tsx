@@ -10,4 +10,13 @@ describe('ListToolbarSearch', () => {
     expect(input).toHaveClass('border-input', 'h-8', 'focus-visible:ring-2');
     expect(input.className).not.toMatch(/ring-0|border-transparent/);
   });
+
+  it('shows its key until there is a text, and never on touch', () => {
+    const search = (value: string) => <ListToolbarSearch placeholder="Search" shortcut={['mod', 'F']} value={value} onChange={() => {}} />;
+    const {container, rerender} = render(search(''));
+    expect(container.querySelector('kbd')).toHaveTextContent(/F$/);
+    expect(container.querySelector('kbd')).toHaveClass('[@media(pointer:coarse)]:hidden');
+    rerender(search('trial'));
+    expect(container.querySelector('kbd')).toBeNull();
+  });
 });

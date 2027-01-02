@@ -71,6 +71,7 @@ def record_row(
     ta: tuple[Outcome, int] | None = None,
     my_place: int | None = None,
     checking: bool = False,
+    form_answers: bool = False,
 ) -> ScreeningRecordRow:
     """One records-list row; of another reviewer only the outcome leaves here, and their
     answer and name on a row the caller reads as ``conflict``.
@@ -120,6 +121,7 @@ def record_row(
             if snapshot.ai is not None
             else None
         ),
+        form_answers=form_answers,
     )
 
 

@@ -17,15 +17,17 @@ interface FilterCategoricalFieldProps {
     onChange: (value: string[]) => void;
     counts?: Record<string, number>;
     disabled?: boolean;
+    emptyLabel?: string;
     search?: HeldOptionSearch;
 }
 
 function triggerSummary(
     value: string[],
-    options: { value: string; label: string }[]
+    options: { value: string; label: string }[],
+    emptyLabel = t('common', 'listFilterAny')
 ): string {
     if (value.length === 0) {
-        return t('common', 'listFilterAny');
+        return emptyLabel;
     }
     const labels = value
         .map((v) => options.find((o) => o.value === v)?.label ?? v)
@@ -47,6 +49,7 @@ export function FilterCategoricalField({
                                            onChange,
                                            counts,
                                            disabled,
+                                           emptyLabel,
                                            search,
                                        }: FilterCategoricalFieldProps) {
     const {open, query, setQuery, onOpenChange} = useOptionSearch(search);
@@ -66,7 +69,7 @@ export function FilterCategoricalField({
         onChange(Array.from(set));
     };
 
-    const summary = triggerSummary(value, options);
+    const summary = triggerSummary(value, options, emptyLabel);
 
     return (
         <div className="space-y-1.5">

@@ -11,6 +11,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from app.schemas.common import RequestId
+
 # Mirrors ``ExtractionFramework`` (app.models.extraction) — declared once in the
 # schema layer so request/response models never import the ORM enum.
 Framework = Literal["CHARMS", "PICOS", "CUSTOM"]
@@ -303,6 +305,7 @@ class EntryCreateRequest(BaseModel):
     parent_instance_id: UUID | None = Field(default=None, alias="parentInstanceId")
     label: str = Field(..., max_length=200)
     entity_key: str | None = Field(default=None, alias="entityKey", max_length=500)
+    request_id: RequestId = Field(default=None, alias="requestId")
 
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
 

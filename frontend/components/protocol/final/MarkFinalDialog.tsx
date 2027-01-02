@@ -7,23 +7,37 @@ import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/
 import {Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from '@/components/ui/dialog';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {t} from '@/lib/copy';
-import {fieldLabel, isFieldKey, isToRegister, type ProtocolFieldKey, type ProtocolNeed} from '@/lib/protocol/fields';
+import {firstBlank} from '@/lib/protocol/blanks';
+import {
+  fieldLabel,
+  isFieldKey,
+  isToRegister,
+  readValue,
+  type ProtocolFieldKey,
+  type ProtocolNeed,
+  type ProtocolRead,
+} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 
 interface RowsProps {
   needs: ProtocolNeed[];
-  labels: Record<string, string>;
+  read: ProtocolRead;
   onGoToField: (key: ProtocolFieldKey) => void;
 }
 
-function OpenFields({needs, labels, onGoToField}: RowsProps) {
+function OpenFields({needs, read: {document, labels}, onGoToField}: RowsProps) {
   return (
     <ul className="space-y-1">
       {needs.map(({key}) => {
         if (!isFieldKey(key)) return null;
         return (
           <li key={key} className="flex items-center justify-between gap-3 [@media(pointer:coarse)]:min-h-11">
-            <span className="min-w-0 break-words text-foreground">{fieldLabel(key, labels)}</span>
+            <span className="min-w-0 break-words text-foreground">
+              {fieldLabel(key, labels)}
+              {firstBlank(readValue(document, key)) && (
+                <span className="block text-xs text-muted-foreground">{t('protocolFinal', 'hasBlanks')}</span>
+              )}
+            </span>
             <Button
               type="button"
               variant="ghost"
@@ -78,7 +92,7 @@ export function MarkFinalDialog({doc, open, onClose, unsaved, onGoToField, onClo
             {ofProtocol.length === 0 ? (
               <p className="text-muted-foreground">{t('protocolFinal', 'nothingOpen')}</p>
             ) : (
-              <OpenFields needs={ofProtocol} labels={read.labels} onGoToField={onGoToField} />
+              <OpenFields needs={ofProtocol} read={read} onGoToField={onGoToField} />
             )}
           </div>
           {ofRegistration.length > 0 && (
@@ -88,7 +102,7 @@ export function MarkFinalDialog({doc, open, onClose, unsaved, onGoToField, onClo
                 {fillCopy(t('protocolFinal', 'registration'), {n: ofRegistration.length})}
               </CollapsibleTrigger>
               <CollapsibleContent>
-                <OpenFields needs={ofRegistration} labels={read.labels} onGoToField={onGoToField} />
+                <OpenFields needs={ofRegistration} read={read} onGoToField={onGoToField} />
               </CollapsibleContent>
             </Collapsible>
           )}

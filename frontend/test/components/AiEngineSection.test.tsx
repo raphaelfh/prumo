@@ -327,12 +327,12 @@ describe('AiEngineSection', () => {
       expect(await within(agentsGroup()).findByRole('button', {name: t('llmConnections', 'saving')})).toBeDisabled();
     });
 
-    it('a failed PUT toasts the save error', async () => {
+    it('a failed PUT toasts the save error and its reason', async () => {
       server.use(http.put('*/api/v1/projects/p1/ai-policy', () => HttpResponse.json({ok: false, error: {code: 'FORBIDDEN', message: 'no'}}, {status: 403})));
       renderSection();
       await within(agentsGroup()).findByRole('combobox', {name: runsName});
       await userEvent.click(within(agentsGroup()).getByRole('button', {name: saveName}));
-      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(t('llmConnections', 'agentsSaveError')));
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(`${t('llmConnections', 'agentsSaveError')}: no`));
     });
   });
 });

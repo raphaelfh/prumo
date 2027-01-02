@@ -75,6 +75,7 @@ from app.services.screening_assignment_states import (
     selected_without_outcome,
 )
 from app.services.screening_errors import ScreeningStateError, not_configured
+from app.services.screening_form_answers import taken_out_by_an_answer, taken_out_by_undo
 from app.services.screening_order_service import MyOrder, ScreeningOrderService
 from app.services.screening_outcome import (
     CurrentDecision,
@@ -121,6 +122,12 @@ async def get_assignment_ref(db: AsyncSession, assignment_id: UUID) -> Screening
     if row is None:
         raise AssignmentNotFoundError
     return ScreeningAssignmentRef.model_validate(row, from_attributes=True)
+
+
+def _ref_of(answer: LastAnswer, project_id: UUID, phase: ScreeningPhase) -> ScreeningAssignmentRef:
+    return ScreeningAssignmentRef(
+        id=answer.assignment_id, project_id=project_id, article_id=answer.article_id, phase=phase
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -333,6 +340,15 @@ class ScreeningReviewService:
         checking = any(snap.ai is not None for snap in snapshots.values()) and await check_open(
             self.db, project_id
         )
+        answered_in_forms = await taken_out_by_an_answer(
+            self.db,
+            project_id=project_id,
+            phase=phase,
+            policy=policy,
+            viewer_id=viewer_id,
+            roles=roles,
+            snapshots=snapshots.values(),
+        )
         places = mine.places(source.assignment_id for source in sources) if mine else {}
         return [
             record_row(
@@ -348,6 +364,7 @@ class ScreeningReviewService:
                 ta_outcomes.get(source.article_id),
                 places.get(source.assignment_id),
                 checking,
+                source.article_id in answered_in_forms,
             )
             for rank, source in enumerate(sources)
         ]
@@ -580,12 +597,7 @@ class ScreeningReviewService:
             return found
 
         answer = await newest()
-        ref = ScreeningAssignmentRef(
-            id=answer.assignment_id,
-            project_id=project_id,
-            article_id=answer.article_id,
-            phase=body.phase,
-        )
+        ref = _ref_of(answer, project_id, body.phase)
         await self._lock(ref)
         await newest()  # again under the lock: the same undo may have just committed
         if not await self._can_undo(ref, await self._snapshot(ref, policy)):
@@ -612,22 +624,26 @@ class ScreeningReviewService:
         )
         if answer is None:
             return None
-        ref = ScreeningAssignmentRef(
-            id=answer.assignment_id,
-            project_id=project_id,
-            article_id=answer.article_id,
-            phase=phase,
-        )
-        snapshots = await assignment_states(
-            self.db, project_id=project_id, phase=phase, policy=policy, assignment_ids=[ref.id]
-        )
-        if ref.id not in snapshots or not await self._can_undo(ref, snapshots[ref.id]):
+        ref = _ref_of(answer, project_id, phase)
+        snapshot = await self._find(ref, policy)
+        if snapshot is None or not await self._can_undo(ref, snapshot):
             return None
-        return ScreeningUndoable(decision_id=answer.decision_id, assignment_id=ref.id)
+        return ScreeningUndoable(
+            decision_id=answer.decision_id,
+            assignment_id=ref.id,
+            leaves_included=await taken_out_by_undo(
+                self.db,
+                project_id=project_id,
+                phase=phase,
+                policy=policy,
+                snapshot=snapshot,
+                decision_id=answer.decision_id,
+            ),
+        )
 
-    async def _snapshot(
+    async def _find(
         self, ref: ScreeningAssignmentRef, policy: ProjectPolicy
-    ) -> AssignmentSnapshot:
+    ) -> AssignmentSnapshot | None:
         snapshots = await assignment_states(
             self.db,
             project_id=ref.project_id,
@@ -635,9 +651,15 @@ class ScreeningReviewService:
             policy=policy,
             assignment_ids=[ref.id],
         )
-        if ref.id not in snapshots:
+        return snapshots.get(ref.id)
+
+    async def _snapshot(
+        self, ref: ScreeningAssignmentRef, policy: ProjectPolicy
+    ) -> AssignmentSnapshot:
+        snapshot = await self._find(ref, policy)
+        if snapshot is None:
             raise AssignmentNotFoundError
-        return snapshots[ref.id]
+        return snapshot
 
     async def _start_if_first(self, project_id: UUID, reviewer_id: UUID) -> None:
         """With no choice stored, store the default, one person in both phases.
@@ -698,15 +720,7 @@ class ScreeningReviewService:
     ) -> ScreeningAssignmentRead:
         """One record as ``viewer_id`` may see it; peers only when ``reveals_peers``."""
         project_id, assignment_id = ref.project_id, ref.id
-        snapshot = (
-            await assignment_states(
-                self.db,
-                project_id=project_id,
-                phase=ref.phase,
-                policy=policy,
-                assignment_ids=[assignment_id],
-            )
-        ).get(assignment_id)
+        snapshot = await self._find(ref, policy)
         articles = await self.screening.assignments_with_articles(
             project_id=project_id, phase=ref.phase, assignment_ids=[assignment_id]
         )

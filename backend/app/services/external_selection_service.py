@@ -4,12 +4,16 @@
 guards): the ACTIVE selections of articles in their project, scope in the WHERE clause;
 if any id is missing, foreign or removed the whole call raises the same error. ``external_scope_ids`` is THE
 external scope rule: the active selection of live articles minus the internally
-excluded (``screening_review_service.excluded_article_ids``). Nothing re-derives either.
+excluded (``screening_review_service.excluded_article_ids``). ``selected_outside`` is the part of
+it that screening did not include: THE figure of the Overview, the PRISMA counts and Methods.
+Nothing re-derives any of them.
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Collection, Sequence
+from dataclasses import dataclass
 from datetime import date
 from typing import Any
 from uuid import UUID
@@ -101,11 +105,9 @@ async def active_count(db: AsyncSession, project_id: UUID) -> int:
         return int((await db.execute(stmt)).scalar_one())
 
 
-async def unanswered_groups(
-    db: AsyncSession, project_id: UUID, *, but: Sequence[UUID] = ()
-) -> list[tuple[str, date | None, int]]:
-    """Active live selections of reports with no title/abstract answer or ruling, grouped by
-    ``(source, selected_on)``; PRISMA's external box. ``but``: the articles counted as screened
+async def unanswered_count(db: AsyncSession, project_id: UUID, *, but: Sequence[UUID] = ()) -> int:
+    """Active live selections of reports with no title/abstract answer or ruling: those that the
+    sum of the identified records counts nowhere else. ``but``: the articles counted as screened
     because the AI alone decided them."""
     answered = (
         live_assignments(project_id, TITLE_ABSTRACT)
@@ -118,20 +120,61 @@ async def unanswered_groups(
             ExternalSelection.article_id.notin_(answered),
             ~any_of(ExternalSelection.article_id, but),
         )
-        .with_only_columns(ExternalSelection.source, ExternalSelection.selected_on, func.count())
-        .group_by(ExternalSelection.source, ExternalSelection.selected_on)
-        .order_by(ExternalSelection.selected_on.asc().nulls_last(), ExternalSelection.source)
+        .with_only_columns(func.count())
     )
     async with by_index(db):
-        return [(source, on, int(n)) for source, on, n in (await db.execute(stmt)).all()]
+        return int((await db.execute(stmt)).scalar_one())
+
+
+async def _external_scope(
+    db: AsyncSession, project_id: UUID
+) -> dict[UUID, tuple[str, date | None]]:
+    """Each report of the external scope with its ``(source, selected_on)``."""
+    stmt = (
+        _active_live(project_id)
+        .with_only_columns(
+            ExternalSelection.article_id, ExternalSelection.source, ExternalSelection.selected_on
+        )
+        .order_by(ExternalSelection.article_id)
+    )
+    async with by_index(db):
+        selected = (await db.execute(stmt)).tuples().all()
+    if not selected:
+        return {}
+    excluded = await excluded_article_ids(db, project_id)
+    return {article: (source, on) for article, source, on in selected if article not in excluded}
 
 
 async def external_scope_ids(db: AsyncSession, project_id: UUID) -> list[UUID]:
-    selected = await active_ids(db, project_id)
-    if not selected:
-        return []
-    excluded = await excluded_article_ids(db, project_id)
-    return [article_id for article_id in selected if article_id not in excluded]
+    return list(await _external_scope(db, project_id))
+
+
+@dataclass(frozen=True, slots=True)
+class SelectedOutside:
+    """The reports that are in the review only because they were selected outside prumo."""
+
+    ids: frozenset[UUID] = frozenset()
+    #: ``(source, selected_on, reports)``, the earliest date first and those without one last.
+    groups: tuple[tuple[str, date | None, int], ...] = ()
+
+
+async def selected_outside(
+    db: AsyncSession, project_id: UUID, *, included: Collection[UUID]
+) -> SelectedOutside:
+    """The external scope without those that screening ``included``
+    (``screening_review_service.included_article_ids``)."""
+    scope = await _external_scope(db, project_id)
+    ids = frozenset(scope).difference(included)
+    groups = Counter(scope[article_id] for article_id in ids)
+    return SelectedOutside(
+        ids,
+        tuple(
+            (source, on, n)
+            for (source, on), n in sorted(
+                groups.items(), key=lambda g: (g[0][1] or date.max, g[0][0])
+            )
+        ),
+    )
 
 
 async def preview(

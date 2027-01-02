@@ -68,7 +68,7 @@ def _scalar(v: ExportValue) -> Scalar:
         return num
     if v.value_bool is not None:
         return v.value_bool
-    return v.value_label or v.other_text or v.value_text
+    return v.value_label or "; ".join(v.other_texts) or v.value_text
 
 
 def _text(v: ExportValue, field: FieldDescriptor) -> str | None:

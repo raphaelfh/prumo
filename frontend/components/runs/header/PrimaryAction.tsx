@@ -21,7 +21,12 @@ export function PrimaryAction() {
       className="shrink-0 whitespace-nowrap font-medium"
     >
       {submitting ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" /> : null}
-      {transition.label}
+      {transition.narrowLabel ? (
+        <>
+          <span className="@[40rem]/headerbar:hidden" aria-hidden="true">{transition.narrowLabel}</span>
+          <span className="sr-only @[40rem]/headerbar:not-sr-only">{transition.label}</span>
+        </>
+      ) : transition.label}
     </Button>
   );
   return (

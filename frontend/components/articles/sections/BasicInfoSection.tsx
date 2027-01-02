@@ -18,11 +18,11 @@ import {
     ZOTERO_ITEM_TYPES,
 } from '@/lib/zoteroItemTypes';
 import type {AuthorFormRow} from '@/lib/articleAuthors';
-import type {FormData} from '../ArticleForm';
+import type {ArticleFormData} from '@/lib/articleColumns';
 
 interface BasicInfoSectionProps {
-    formData: FormData;
-    setFormData: Dispatch<SetStateAction<FormData>>;
+    formData: ArticleFormData;
+    setFormData: Dispatch<SetStateAction<ArticleFormData>>;
     /** Told while a box of the section holds a text that is not in `formData` yet. */
     onTyping: (typing: boolean) => void;
     saving: boolean;

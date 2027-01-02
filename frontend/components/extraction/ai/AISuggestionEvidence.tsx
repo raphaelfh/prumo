@@ -225,7 +225,7 @@ function CitationRow({citation, showCopyButton, onLocate, isPrimary, isActive, m
           <span className="block text-sm italic leading-relaxed text-foreground/90 whitespace-pre-wrap break-words">
             "{citation.text}"
           </span>
-          <span className="mt-1.5 inline-flex items-center gap-1 text-xs text-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+          <span className="mt-1.5 inline-flex items-center gap-1 text-xs text-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100">
             <MapPin className="h-3.5 w-3.5" aria-hidden />
             {isActive ? t('extraction', 'evidenceLocatedInReader') : t('extraction', 'evidenceLocate')}
           </span>

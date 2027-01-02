@@ -10,7 +10,7 @@ import { Progress } from '@/components/ui/progress';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useRunEditability } from '@/components/runs/RunEditabilityContext';
 import {
-  globalProgressFromRegistry,
+  globalProgress,
   type SectionNavItem,
   type SectionNavState,
 } from '@/lib/extraction/sectionRegistry';
@@ -22,7 +22,7 @@ export interface SectionNavRailProps {
   onSelect: (id: string) => void;
   /**
    * Goes to the next question with no answer. Absent when every question has one:
-   * the rail then keeps its counters, which count the required questions only.
+   * the rail then keeps its counters (`computeProgress`).
    */
   onJumpToNextPending?: () => void;
   /** Labels, counts and footer drop; each section stays as a status dot. */
@@ -51,7 +51,7 @@ export default function SectionNavRail({
   // Read-only run: the "N required left" footer is a fill-completion CTA —
   // noise on a published view. Navigation (dots + labels) stays.
   const { readOnly } = useRunEditability();
-  const global = globalProgressFromRegistry(items);
+  const global = globalProgress(items);
   const showJump = !readOnly && !!onJumpToNextPending;
   return (
     <nav
@@ -61,12 +61,13 @@ export default function SectionNavRail({
       <ul className={cn('flex-1 space-y-px', compact && 'flex flex-col items-center')}>
         {items.map((item) => {
           const isActive = item.id === activeId;
-          const count = `${item.requiredFilled}/${item.requiredTotal}`;
+          // A section with nothing to count (no entry yet, or not asked here) has no figure.
+          const count = item.progress.total > 0 ? `${item.progress.completed}/${item.progress.total}` : null;
           const row = (
             <button
               type="button"
               aria-current={isActive ? 'true' : undefined}
-              aria-label={compact ? `${item.label} ${count}` : undefined}
+              aria-label={compact ? [item.label, count].filter(Boolean).join(' ') : undefined}
               onClick={() => onSelect(item.id)}
               className={cn(
                 'flex items-center rounded-md text-[13px] text-muted-foreground [@media(pointer:coarse)]:min-h-11',
@@ -122,7 +123,7 @@ export default function SectionNavRail({
           <p className="mt-1 text-[11px] text-muted-foreground">
             {global.requiredLeft > 0
               ? t('extraction', 'sectionNavRequiredLeft').replace('{{count}}', String(global.requiredLeft))
-              : t('extraction', 'sectionNavComplete')}
+              : t('extraction', global.requiredTotal > 0 ? 'sectionNavComplete' : 'sectionNavNoneRequired')}
           </p>
           {showJump && (
               <Tooltip>

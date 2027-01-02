@@ -59,7 +59,6 @@ const baseProps = {
     onViewChange: vi.fn(),
     onSelectArticle: vi.fn(),
     onDismiss: vi.fn(),
-    onComplete: vi.fn(),
     onRestore: vi.fn(),
 };
 

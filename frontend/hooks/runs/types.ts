@@ -7,14 +7,7 @@
 import type {components} from '@/types/api/schema';
 import type {OptionItem} from '@/lib/extraction/options';
 
-export interface CreateConsensusRequest {
-  instance_id: string;
-  field_id: string;
-  mode: "select_existing" | "manual_override";
-  selected_decision_id?: string | null;
-  value?: Record<string, unknown> | null;
-  rationale?: string | null;
-}
+export type CreateConsensusRequest = components['schemas']['CreateConsensusRequest'];
 
 export interface AdvanceStageRequest {
   target_stage:
@@ -205,8 +198,8 @@ export interface RunViewResponse extends RunDetailResponse {
   reviewers_ready?: string[];
   /** Whether others work, or worked, on this article. Null: not for the caller to know. */
   others?: components['schemas']['RunViewResponse']['others'];
-  /** Removed as a duplicate before anybody worked on it: every write is refused. */
-  article_removed?: boolean;
+  /** Removed as a duplicate: where the review goes on, and whether this one still takes answers. */
+  removed_duplicate?: components['schemas']['RunViewRemovedDuplicate'] | null;
   /** Scope rules frozen in the run's pinned template version (QA runs only);
    * the QA screen's out-of-scope badges read these, never the live template. */
   scope_rules?: Record<string, unknown> | null;

@@ -154,6 +154,10 @@ class ScreeningUndoable(BaseModel):
 
     decision_id: UUID
     assignment_id: UUID
+    leaves_included: bool = Field(
+        description="Taking this answer back takes the article out of the included ones, and data "
+        "extraction or quality assessment holds answers of it, which are kept."
+    )
 
 
 class ScreeningSecondLookAnswer(BaseModel):
@@ -231,6 +235,13 @@ class ScreeningRecordRow(BaseModel):
     second_look: ScreeningSecondLook | None = None
     ai_decision: ScreeningAiDecisionRead | None = Field(
         default=None, description="Set exactly while ``outcome_kind`` is ``ai``."
+    )
+    form_answers: bool = Field(
+        default=False,
+        description="The caller can take this included article out by an answer or a ruling "
+        "now, and data extraction or quality assessment holds answers of it: that they exist, "
+        "never whose or what. Always false to anybody else. A value that only the AI proposed is "
+        "no answer.",
     )
 
 

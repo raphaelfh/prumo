@@ -144,7 +144,7 @@ function fakeServer() {
     },
     undoable() {
       const id = server.order.at(-1);
-      return id === undefined ? null : {assignment_id: id, decision_id: server.counted.get(id)!.id};
+      return id === undefined ? null : {assignment_id: id, decision_id: server.counted.get(id)!.id, leaves_included: false};
     },
   };
   return server;

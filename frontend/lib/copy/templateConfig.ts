@@ -68,6 +68,7 @@ export const templateConfig = {
   changeNotSavedBody: 'Your last change to this question is not saved. {{reason}}',
   changeNotSavedMark: 'Not saved',
   changeTryAgain: 'Try again',
+  questionDrop: 'Remove this question',
   changeUndo: 'Undo change',
   deleteRepeatingGroup: 'Delete repeating group…',
   // Badge on a diff row whose change alters the AI prompt or output schema.

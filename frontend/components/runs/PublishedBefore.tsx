@@ -49,7 +49,7 @@ export function PublishedBefore({ instanceId, field }: {
   if (text === null || stableStringify(answer) === stableStringify(context.before[key])) return null;
   return (
     <div className="mt-1 flex min-w-0 items-center gap-2 text-xs text-muted-foreground" data-testid={`published-before-${key}`}>
-      <span className="min-w-0 break-words">{t('runs', 'publishedBefore').replace('{{value}}', text)}</span>
+      <span className="min-w-0 whitespace-pre-wrap break-words">{t('runs', 'publishedBefore').replace('{{value}}', text)}</span>
       {!readOnly && isValueEmpty(answer) && (
         <Button
           type="button"

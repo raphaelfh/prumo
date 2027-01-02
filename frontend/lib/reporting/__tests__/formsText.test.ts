@@ -24,8 +24,8 @@ const FORM: Form = {
 const TOOL: Form = {...FORM, kind: 'quality_assessment', name: 'PROBAST', versions: [1, 3]};
 const SEEN = "[To complete: whether these people worked without seeing each other's answers.]";
 
-const facts = (forms: Forms | null | undefined) =>
-  ({forms, search_term_suggestions: [], term_suggestions: null}) as unknown as MethodsFacts;
+const facts = (forms: Forms | null | undefined, selected_outside = 0) =>
+  ({forms, counts: {selected_outside}, search_term_suggestions: [], term_suggestions: null}) as unknown as MethodsFacts;
 const lines = (...forms: Form[]) => formLines(facts({in_review: 6, forms}));
 /** The line of one extraction form; the other line says what quality still needs. */
 const line = (over: Partial<Form>) => lines({...FORM, ...over})[0];
@@ -51,6 +51,13 @@ describe('what Methods says of extraction and quality', () => {
     expect(line(one)).toBe(
       'Data extraction: 5 of 6 reports have published answers, with the form "CHARMS" (version 2). One person answered for 5 reports.',
     );
+  });
+
+  it('says in how many published assessments a required question has no answer', () => {
+    const tool = (incomplete: number) => lines(FORM, {...TOOL, incomplete})[1];
+    expect(tool(2)).toContain('(versions 1 and 3). In 2 of them, required questions have no answer. One person');
+    expect(tool(1)).toContain('In 1 of them, required questions have no answer.');
+    expect(tool(0)).not.toContain('required questions');
   });
 
   it('says when nobody differed', () => {
@@ -81,6 +88,12 @@ describe('what Methods says of extraction and quality', () => {
       '[To complete: how the quality of the reports was assessed. No report has published answers in prumo yet.]',
     ]);
     expect(formLines(facts({in_review: 0, forms: []}))).toEqual([]);
+  });
+
+  it('says how the total is made up once reports were selected outside prumo', () => {
+    const [split] = formLines(facts({in_review: 7, forms: [FORM]}, 2));
+    expect(split).toBe('Reports in the review: 7, of which 5 by screening and 2 selected outside prumo.');
+    expect(lines(FORM).join('\n')).not.toContain('selected outside prumo');
   });
 
   it.each([[null], [undefined]])('says nothing for an older server that sends %s', (forms) => {

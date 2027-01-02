@@ -2,9 +2,10 @@ import {Fragment, type ReactNode, useRef, useState} from 'react';
 import {SortableContext, verticalListSortingStrategy} from '@dnd-kit/sortable';
 
 import {t} from '@/lib/copy';
+import type {RefusedQuestion} from '@/stores/templateSaves';
 import {cn} from '@/lib/utils';
 
-import type {CellFocus} from './gridCellFocus';
+import {ACTIONS_CELL, AI_CELL, type CellFocus} from './gridCellFocus';
 import {
   gridReducer,
   initialGridState,
@@ -21,7 +22,7 @@ import {
 } from './gridDomFocus';
 import {buildRowShapes, ghostRowId, groupChildGhostRowId} from './gridRowShapes';
 import {FieldRow, type TextCellColumn} from './TemplateGridFieldRow';
-import {AddSectionMenuRow, GhostRow} from './TemplateGridGhostRow';
+import {AddSectionMenuRow, GhostRow, RefusedQuestionRow} from './TemplateGridGhostRow';
 import {
   SectionHeaderRow,
   type TemplateSectionActions,
@@ -102,6 +103,12 @@ interface TemplateGridProps {
   /** Ghost-row commit (Task 4): the panel owns the optimistic insert
    * queue. Only called with a non-empty, trimmed label. */
   onInsertField: (sectionId: string, label: string) => void;
+  /** Questions that were not added: each waits in its section, to change, send again or drop. */
+  refused?: {
+    questions: readonly RefusedQuestion[];
+    onChange: (question: RefusedQuestion) => void;
+    onDrop: (question: RefusedQuestion) => void;
+  };
   /** Required-cell toggle (Task 5): the panel routes the write (update
    * mutation for real rows, insert queue for pending rows). */
   onToggleRequired: (field: GridField, isRequired: boolean) => void;
@@ -188,6 +195,7 @@ export function TemplateGrid({
   onDeleteField,
   onCommitField,
   onInsertField,
+  refused,
   onToggleRequired,
   onChangeType,
   onDeepLink,
@@ -628,6 +636,23 @@ export function TemplateGrid({
           <>
             {renderFields(section.fields, fieldIndent)}
             {!isFiltering && (
+              <>
+              {refused?.questions
+                .filter(({sectionId}) => sectionId === section.id)
+                .map((question) => (
+                  <RefusedQuestionRow
+                    key={question.clientKey}
+                    question={question}
+                    columnCount={columnCount}
+                    indent={fieldIndent}
+                    onChange={(label) => refused.onChange({...question, label})}
+                    onRetry={() => {
+                      refused.onDrop(question);
+                      onInsertField(question.sectionId, question.label.trim());
+                    }}
+                    onDrop={() => refused.onDrop(question)}
+                  />
+                ))}
               <GhostRow
                 rowId={ghostRowId(section.id)}
                 columnCount={columnCount}
@@ -638,6 +663,7 @@ export function TemplateGrid({
                 editor={ghostEditorFor(section.id)}
                 testId={`template-grid-add-field-${section.id}`}
               />
+              </>
             )}
             {section.children.map((child) => renderSection(child))}
             {/* B-8 D9: each REPEATING section closes with a dialog-opening
@@ -694,8 +720,8 @@ export function TemplateGrid({
           <th className="w-10 px-2 text-left font-semibold">
             {t('extraction', 'gridColRequired')}
           </th>
-          <th className="w-[28px] px-0.5" aria-label={t('extraction', 'gridColAi')} />
-          <th className="w-[34px]" aria-label={t('extraction', 'gridRowActions')} />
+          <th className={AI_CELL} aria-label={t('extraction', 'gridColAi')} />
+          <th className={ACTIONS_CELL} aria-label={t('extraction', 'gridRowActions')} />
         </tr>
       </thead>
 

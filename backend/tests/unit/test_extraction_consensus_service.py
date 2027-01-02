@@ -41,7 +41,7 @@ from app.models.extraction_workflow import (
 from app.services.extraction_consensus_service import (
     ExtractionConsensusService,
     InvalidConsensusError,
-    OptimisticConcurrencyError,
+    SettledMeanwhileError,
 )
 from app.services.extraction_run_write import RunWriteError
 
@@ -545,7 +545,7 @@ async def test_publish_internal_raises_when_post_conflict_row_missing() -> None:
     with (
         load_p,
         repo_p,
-        pytest.raises(OptimisticConcurrencyError, match="Somebody else settled this question"),
+        pytest.raises(SettledMeanwhileError),
     ):
         await service.record_consensus(
             run_id=uuid4(),
@@ -570,7 +570,7 @@ async def test_publish_internal_raises_when_update_rowcount_zero() -> None:
     with (
         load_p,
         repo_p,
-        pytest.raises(OptimisticConcurrencyError, match="Somebody else settled this question"),
+        pytest.raises(SettledMeanwhileError),
     ):
         await service.record_consensus(
             run_id=uuid4(),

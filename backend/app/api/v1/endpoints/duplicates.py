@@ -14,6 +14,8 @@ from app.api.deps.security import require_project_manager
 from app.core.deps import DbSession
 from app.schemas.common import ApiResponse
 from app.schemas.duplicates import (
+    CHOSEN_MAX,
+    CHOSEN_MIN,
     DuplicateAnswerCreate,
     DuplicateAnswerRefusalResponse,
     DuplicateAnswerResult,
@@ -92,8 +94,11 @@ async def get_duplicate_status(
 
 @router.get(
     "/projects/{project_id}/duplicates/groups",
-    responses={403: {"description": "Only project managers review duplicates"}},
-    dependencies=[Depends(require_project_manager)],
+    responses={
+        403: {"description": "Only project managers review duplicates"},
+        404: {"description": "A record of `chosen` is not in this project"},
+        409: {"description": "ARTICLE_REMOVED_DUPLICATE: a record of `chosen` is removed already"},
+    },
 )
 @limiter.limit("60/minute")
 async def get_duplicate_groups(
@@ -106,11 +111,23 @@ async def get_duplicate_groups(
         UUID | None,
         Query(description="Start at the group that holds this record, or at the first one."),
     ] = None,
+    chosen: Annotated[
+        list[UUID] | None,
+        Query(
+            min_length=CHOSEN_MIN,
+            max_length=CHOSEN_MAX,
+            description="Records to compare as one group instead, whether or not a check paired them.",
+        ),
+    ] = None,
+    user_sub: UUID = Depends(require_project_manager),
 ) -> ApiResponse[DuplicateGroupsRead]:
     """A page of the groups that wait, the most certain first. It may end before ``limit``."""
-    read = await DuplicateReadService(db).groups_page(
-        project_id, offset=offset, limit=limit, article_id=article
-    )
+    service = DuplicateReadService(db)
+    if chosen is None:
+        read = await service.groups_page(project_id, offset=offset, limit=limit, article_id=article)
+    else:
+        with _missing_is_404():
+            read = await service.chosen(project_id, user_sub, chosen)
     return ApiResponse.success(read, trace_id=getattr(request.state, "trace_id", None))
 
 
@@ -156,7 +173,8 @@ async def get_removed_duplicate_ids(
         409: {
             "model": DuplicateAnswerRefusalResponse,
             "description": "DUPLICATE_GROUP_CHANGED: the group is not the one that was shown. "
-            "DUPLICATE_CONFIRM_NEEDED: `details` names the records that hold data",
+            "DUPLICATE_CONFIRM_NEEDED: `details` names the records that hold data. "
+            "ARTICLE_REMOVED_DUPLICATE: a record of `chosen` is removed already",
         },
     },
 )

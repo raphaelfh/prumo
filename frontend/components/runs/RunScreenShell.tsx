@@ -15,6 +15,7 @@ import { History } from 'lucide-react';
 
 import { ConsensusResolutionPanel } from '@/components/runs/ConsensusResolutionPanel';
 import { HITLPublishedBanner } from '@/components/runs/HITLStatusBadges';
+import { NoFormNote } from '@/components/runs/NoFormNote';
 import { PublishedBeforeProvider } from '@/components/runs/PublishedBefore';
 import { RunEditabilityProvider } from '@/components/runs/RunEditabilityContext';
 import { RunPdfContent } from '@/components/runs/RunPdfContent';
@@ -24,6 +25,7 @@ import type {
   ComparisonInstance,
   ConsensusTraceContext,
 } from '@/components/runs/RunReviewerComparison';
+import { UnsavedConsensusAnswers } from '@/components/runs/UnsavedConsensusAnswers';
 import { RunSplitShell } from '@/components/runs/RunSplitShell';
 import { RunHeader } from '@/components/runs/header';
 // Imported directly (not via the RunHeader compound): Utility pulls in the
@@ -39,14 +41,15 @@ import type { RunValues } from '@/hooks/runs/useRunValues';
 import type { RunViewResponse } from '@/hooks/runs/types';
 import type { ComparisonPermissions } from '@/hooks/shared/useComparisonPermissions';
 import { t } from '@/lib/copy';
-import { mayAnswer } from '@/lib/runs/editability';
+import { currentValuesToValuesMap } from '@/lib/extraction/publishedValues';
+import { coordKey } from '@/lib/runs/coord';
+import { answersWithheld, mayAnswer } from '@/lib/runs/editability';
+import { sameAnswer } from '@/lib/runs/valueEquality';
 import { runScreenSpec } from '@/lib/runs/runScreenKind';
 
 interface RunScreenConsensus {
   entityTypes: ComparisonEntityType[];
   instances: ComparisonInstance[];
-  /** Form values keyed by `coordKey`. */
-  formValues: Record<string, unknown>;
   /** The screen's AI trace; peer-identity gating is the shell's. */
   aiTrace: Omit<ConsensusTraceContext, 'showPeerIdentity' | 'currentUserId'>;
 }
@@ -63,7 +66,7 @@ export interface RunScreenShellProps {
   /** The breadcrumb identity, and any chips that follow it. */
   title: string;
   titleAdornment?: ReactNode;
-  progress: { completed: number; total: number; pct: number };
+  progress: { completed: number; total: number };
   /** The form's values: their save state, and what was published before a reopen. */
   values: Pick<RunValues, 'values' | 'saving' | 'conflicted' | 'resumeDraftAfterConflict' | 'saveState' | 'lastSavedAt' | 'saveNow' | 'publishedBefore' | 'unkept' | 'keepPublished'>;
   ai: {
@@ -98,6 +101,7 @@ export function RunScreenShell(props: RunScreenShellProps) {
     setPaletteOpen(true);
   };
   const [statusOpen, setStatusOpen] = useState(false);
+  const withheld = answersWithheld(runDetail, permissions.userRole);
 
   // Every run-screen binding ([ / ], ⌘K, Escape) lives in the one shared hook,
   // which owns the not-while-typing / no-modifier / end-of-list guards. ⌘B is
@@ -160,10 +164,10 @@ export function RunScreenShell(props: RunScreenShellProps) {
           // Until a read succeeds the hook reports `reviewer`, which is a guess.
           role: permissions.roleKnown ? permissions.userRole : undefined,
           alone: lifecycle.alone,
-          isBlind: permissions.isBlindMode,
+          isBlind: !lifecycle.showPeerIdentity,
           canReveal: reveal.canReveal,
           onReveal: reveal.onReveal,
-          progress: props.progress,
+          progress: withheld ? { completed: 0, total: 0 } : props.progress,
           reviewers: lifecycle.reviewers.header,
           transition: lifecycle.transition,
           submitting: lifecycle.submitting,
@@ -186,7 +190,7 @@ export function RunScreenShell(props: RunScreenShellProps) {
             lastSavedAt={values.lastSavedAt}
             // A refused retry is told by the slot itself. Past the answering stage the server takes no answer.
             onRetry={stage !== 'extract' ? undefined : () => void (values.conflicted ? values.resumeDraftAfterConflict() : values.saveNow().catch(() => undefined))}
-            hidden={stage === null || lifecycle.finalized || !!runDetail?.article_removed}
+            hidden={stage === null || lifecycle.finalized || runDetail?.removed_duplicate?.takes_answers === false}
           />
         </RunHeader.Left>
 
@@ -262,16 +266,29 @@ export function RunScreenShell(props: RunScreenShellProps) {
   );
 
   // The consensus stage has one surface: the resolve table (D6).
-  const consensusInputs = props.consensus;
-  const formPanel =
-    lifecycle.inConsensusStage && runDetail && consensusInputs ? (
+  const consensusInputs = lifecycle.inConsensusStage && runDetail ? props.consensus : null;
+  // The locked table shows what is stored. An answer the server refused stands beside it, as not saved.
+  const stored = currentValuesToValuesMap(consensusInputs ? runDetail?.current_values ?? [] : []);
+  const refused = Object.fromEntries(
+    Object.entries(consensusInputs ? values.values : {}).filter(([key, value]) => !sameAnswer(stored[key], value)),
+  );
+  const placed = new Set(
+    permissions.canResolveConflicts
+      ? consensusInputs?.instances.flatMap((entry) =>
+          (consensusInputs.entityTypes.find((section) => section.id === entry.entity_type_id)?.fields ?? [])
+            .map((field) => coordKey(entry.id, field.id)))
+      : [],
+  );
+  const formPanel = withheld ? <NoFormNote reason="not-published" />
+    : runDetail && consensusInputs ? (
       <div className="h-full min-h-0 overflow-y-auto" data-testid={`${kind}-consensus-area`}>
         <ConsensusResolutionPanel
-          resolution={consensus.resolution}
           summary={lifecycle.reviewers.summary}
           entityTypes={consensusInputs.entityTypes}
           instances={consensusInputs.instances}
-          formValues={consensusInputs.formValues}
+          formValues={stored}
+          refused={refused}
+          consensus={consensus}
           peersRevealed={!!runDetail.peers_revealed}
           reviewerLabelById={lifecycle.reviewers.profiles.labelById}
           reviewerAvatarById={lifecycle.reviewers.profiles.avatarById}
@@ -284,10 +301,6 @@ export function RunScreenShell(props: RunScreenShellProps) {
             showPeerIdentity: lifecycle.showPeerIdentity,
             currentUserId: props.currentUserId || null,
           }}
-          onSelectExisting={consensus.onSelectExisting}
-          onManualOverride={consensus.onManualOverride}
-          dropped={consensus.dropped}
-          isResolving={consensus.resolving}
         />
       </div>
     ) : (
@@ -311,6 +324,8 @@ export function RunScreenShell(props: RunScreenShellProps) {
       header={header}
       subHeader={
         // Published/revision banner between header and panels (spec 2026-07-02 D4).
+        <>
+        <UnsavedConsensusAnswers drafts={consensus.drafts} placed={placed} />
         <HITLPublishedBanner
           kind={kind}
           finalized={reopen.published}
@@ -319,8 +334,10 @@ export function RunScreenShell(props: RunScreenShellProps) {
           onReopen={reopen.reopenRevision}
           reopening={reopen.reopening}
           lockedByConsensus={lifecycle.lockedByConsensus}
-          articleRemoved={!!runDetail?.article_removed}
+          removed={runDetail?.removed_duplicate}
+          onGoToArticle={worklist.goToArticle}
         />
+        </>
       }
       formPanel={formPanel}
       pdfPanel={

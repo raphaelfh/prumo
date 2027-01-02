@@ -13,7 +13,6 @@ export const user = {
 
     // Profile
     profilePicture: 'Profile picture',
-    profileUploadComingSoon: 'Upload coming soon',
     profileEmailLabel: 'Email',
     profileEmailHint: 'Managed by the authentication system — cannot be changed.',
     profileFullNameLabel: 'Full name',

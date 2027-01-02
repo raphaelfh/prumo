@@ -23,7 +23,7 @@ import {
   restoreTemplateVersion,
   type RestoreVersionResponse,
 } from '@/services/templateService';
-import {forgetFieldSaves} from '@/stores/templateSaves';
+import {forgetRefused} from '@/stores/templateSaves';
 
 export function useRestoreTemplateVersion(projectId: string, templateId: string) {
   const queryClient = useQueryClient();
@@ -41,7 +41,7 @@ export function useRestoreTemplateVersion(projectId: string, templateId: string)
       );
       return null;
     }
-    forgetFieldSaves(templateId);
+    forgetRefused(templateId);
     await invalidateStructure();
     await Promise.all([
       queryClient.invalidateQueries({

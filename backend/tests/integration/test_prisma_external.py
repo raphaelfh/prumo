@@ -56,8 +56,8 @@ async def test_three_external_reports_and_two_internal_inclusions(
     await _select(db_session, scope.project_id, external[2:], source="Registry")
     counts = await prisma_counts(db_session, scope.project_id)
     assert counts.reports_included == 2  # the two internal inclusions, untouched
-    assert counts.externally_selected == 3
-    groups = {(g.source, g.selected_on): g.count for g in counts.externally_selected_groups}
+    assert counts.externally_selected == counts.selected_outside == 3
+    groups = {(g.source, g.selected_on): g.count for g in counts.selected_outside_groups}
     assert groups == {("Hand search", date(2026, 3, 12)): 2, ("Registry", None): 1}
     # the two extras are new live records (+2), the three selections leave the queue (-3)
     assert counts.not_yet_screened == before.not_yet_screened - 1
@@ -98,7 +98,7 @@ async def test_an_enrolled_article_is_counted_where_it_was_screened(
     after = await prisma_counts(db_session, scope.project_id)
     assert after.externally_selected == 0
     assert after.other_removed == before.other_removed
-    assert after.externally_selected_groups == []
+    assert (after.selected_outside, after.selected_outside_groups) == (0, [])
 
 
 async def test_a_selected_record_moves_to_screened_with_its_first_answer(
@@ -119,7 +119,7 @@ async def test_a_selected_record_moves_to_screened_with_its_first_answer(
         before.screened,
         before.not_yet_screened - 1,
     )
-    assert [(g.source, g.count) for g in waiting.externally_selected_groups] == [("Hand search", 1)]
+    assert [(g.source, g.count) for g in waiting.selected_outside_groups] == [("Hand search", 1)]
     assert waiting.invariant_violations == []
 
     await add_decision(db_session, assignment, MANAGER, "include")
@@ -148,4 +148,4 @@ async def test_a_removed_duplicate_and_a_removed_selection_are_not_counted(
 async def test_a_project_without_selections_reports_zero(db_session: AsyncSession) -> None:
     scope = await build_review_scope(db_session)
     counts = await prisma_counts(db_session, scope.project_id)
-    assert (counts.externally_selected, counts.externally_selected_groups) == (0, [])
+    assert (counts.selected_outside, counts.selected_outside_groups) == (0, [])

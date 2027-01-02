@@ -12,14 +12,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.article import Article
 from app.models.external_selection import ExternalSelection
-from app.models.extraction import ExtractionRun
 from app.models.extraction_workflow import ExtractionProposalRecord, ExtractionPublishedState
 from app.models.study import Study, StudyReport
 from app.repositories.duplicate_repository import DuplicateRepository, extraction_work
-from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
-from tests.integration.helpers.engine_setup import run_in_extract_at
-from tests.integration.helpers.form_answers import answer_form, extract_article, form_cell
+from tests.integration.helpers.form_answers import (
+    answer_form,
+    extract_article,
+    form_cell,
+    open_form,
+)
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
     add_member,
@@ -31,15 +33,6 @@ from tests.integration.helpers.shared_fixtures import make_project
 
 JAN_3 = datetime(2026, 1, 3, tzinfo=UTC)
 LONG_AGO, LATER = datetime(2020, 1, 1, tzinfo=UTC), datetime(2100, 1, 1, tzinfo=UTC)
-
-
-async def _open_form(db: AsyncSession, project_id: UUID, article_id: UUID) -> ExtractionRun:
-    factory = TemplateFactory(db, project_id, SEED.primary_profile)
-    template_id = await factory.create()
-    await factory.add_study_section(template_id, name="study")
-    return await run_in_extract_at(
-        db, project_id=project_id, article_id=article_id, template_id=template_id
-    )
 
 
 @pytest.mark.parametrize(
@@ -60,7 +53,7 @@ async def test_a_form_is_work_once_somebody_answers_the_ai_proposes_or_it_is_pub
     db = db_session
     project_id = await make_project(db)
     article = await make_screening_article(db, project_id)
-    run = await _open_form(db, project_id, article)
+    run = await open_form(db, project_id, article)
     if written != "nothing":
         entry, field = await form_cell(db, run)
         at = {"run_id": run.id, "instance_id": entry, "field_id": field}
@@ -86,6 +79,8 @@ async def test_a_form_is_work_once_somebody_answers_the_ai_proposes_or_it_is_pub
         for at in (LONG_AGO, LATER)
     }
     assert since == {LONG_AGO: is_work, LATER: False}
+    answered = await repo.with_form_answers(project_id=project_id, article_ids=[article])
+    assert answered == ({article} if written in ("answer", "published") else set())
 
 
 async def test_extraction_work_is_bound_to_the_project(

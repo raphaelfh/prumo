@@ -8,15 +8,32 @@ export type ErrorResult<T> =
     | { ok: false; error: Error };
 
 
+// =================== NO CONNECTION ===================
+
+/** The code of an error that says the request never got an answer: it may have arrived all the same. */
+export const NO_CONNECTION = 'NETWORK_ERROR';
+
+/** What browsers call a request without an answer. Supabase hands the words on, as its own error or as text. */
+const NO_ANSWER = /failed to fetch|networkerror when attempting|load failed|network connection was lost|internet connection appears to be offline/i;
+
+/** The request never got an answer. */
+export function isNoConnection(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const {code, message} = error as {code?: unknown; message?: unknown};
+  return code === NO_CONNECTION || (typeof message === 'string' && NO_ANSWER.test(message));
+}
+
 // =================== ERROR NORMALIZATION ===================
 
 /**
- * Normalizes any error to an Error instance
- *
- * @param error - Caught error (can be any)
- * @returns Normalized Error instance
+ * Normalizes any error to an Error instance. A lost connection is always said in the same words, and the
+ * browser's own stay in `cause`.
  */
 export function normalizeError(error: unknown): Error {
+  const code = (error as {code?: unknown} | null)?.code;
+  if (code !== NO_CONNECTION && isNoConnection(error)) {
+    return Object.assign(new Error(t('common', 'errors_connectionError'), {cause: error}), {code: NO_CONNECTION});
+  }
   if (error instanceof Error) {
     return error;
   }
@@ -28,6 +45,10 @@ export function normalizeError(error: unknown): Error {
   }
     return new Error(t('common', 'errors_unknownError'));
 }
+
+/** `what` failed and why, for a toast. Without a connection that is all there is to say. */
+export const failureText = (what: string, error: Error): string =>
+  isNoConnection(error) || !error.message ? error.message || what : `${what}: ${error.message}`;
 
 
 // =================== ERROR HANDLING WRAPPER ===================

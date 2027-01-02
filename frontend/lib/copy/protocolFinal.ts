@@ -10,6 +10,7 @@ export const protocolFinal = {
     keepEditing: 'You can keep editing. Later changes are listed as amendments.',
     openTitle: 'Still open',
     nothingOpen: 'No field of the protocol is open.',
+    hasBlanks: 'Fill in the [brackets] of the starting text',
     registration: 'Registration fields still open ({{n}})',
     goToField: 'Go to field',
     unsaved: 'You have unsaved edits. This covers the saved text, not those edits.',

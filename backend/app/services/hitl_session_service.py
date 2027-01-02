@@ -27,6 +27,7 @@ from app.models.extraction import (
     TemplateKind,
 )
 from app.models.extraction_instance import ExtractionInstance
+from app.schemas.common import ApiErrorCode
 from app.schemas.extraction import ExtractionErrorCode
 from app.services.article_read_service import (
     ArticleNotFoundError,
@@ -81,8 +82,15 @@ class HITLSession:
         self.created = created
 
 
-def _foreign_article(project_id: UUID, article_id: UUID) -> HITLSessionInputError:
-    return HITLSessionInputError(f"article {article_id} does not belong to project {project_id}")
+class ArticleNotInProjectError(AppError):
+    """The article was deleted from the project, or never was in it: one answer for both."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            code=ApiErrorCode.ARTICLE_NOT_IN_PROJECT.value,
+            message="This article is no longer in the project.",
+            status_code=404,
+        )
 
 
 class HITLSessionService:
@@ -166,7 +174,7 @@ class HITLSessionService:
         try:
             await owned_article(self.db, project_id=project_id, article_id=article_id)
         except ArticleNotFoundError as exc:
-            raise _foreign_article(project_id, article_id) from exc
+            raise ArticleNotInProjectError from exc
         if project_template_id is not None:
             template_id = await self._named_template(kind, project_id, project_template_id)
         else:
@@ -201,12 +209,11 @@ class HITLSessionService:
     async def _hold_article(self, *, project_id: UUID, article_id: UUID) -> None:
         # One implementation of the article-in-project predicate, with the
         # scope in the WHERE clause (`.claude/rules/backend.md` § Ownership
-        # guards). The message is unchanged: it already answered "missing"
-        # and "foreign" identically, and echoes only ids the caller supplied.
+        # guards).
         try:
             await hold_for_extraction(self.db, project_id=project_id, article_id=article_id)
         except ArticleNotFoundError as exc:
-            raise _foreign_article(project_id, article_id) from exc
+            raise ArticleNotInProjectError from exc
 
     async def _named_template(
         self, kind: TemplateKind, project_id: UUID, project_template_id: UUID

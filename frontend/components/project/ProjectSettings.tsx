@@ -7,10 +7,10 @@
 import {useEffect} from 'react';
 import {useLocation, useSearchParams} from 'react-router';
 import {Bot, Info, Save, Settings as SettingsIcon, ShieldCheck, Users} from 'lucide-react';
-import {Alert} from '@/components/ui/alert';
+import {focusStaleFields, StaleFieldsBanner} from '@/components/patterns/StaleFieldsBanner';
 import {Button} from '@/components/ui/button';
 import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
-import {useLeaveGuard} from '@/hooks/useLeaveGuard';
+import {useGuardedNavigate, useLeaveGuard} from '@/hooks/useLeaveGuard';
 import {useProjectSettings} from '@/hooks/useProjectSettings';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 
@@ -41,7 +41,8 @@ const SECTIONS: SectionConfig[] = [
   {id: 'advanced', label: t('project', 'tabAdvanced'), icon: SettingsIcon},
 ];
 
-const SECTION_IDS = new Set<string>(SECTIONS.map((s) => s.id));
+/** A viewer starts no AI run, so the engine and its keys are no business of theirs. */
+const VIEWER_SECTIONS = SECTIONS.filter((s) => s.id !== 'ai-engine');
 
 const LEGACY_PROTOCOL_SECTIONS: Record<string, 'eligibility' | 'overview'> = {
   'review-question': 'eligibility',
@@ -54,11 +55,9 @@ const STALE_FIELD_LABELS: Record<string, string> = {
   description: t('project', 'basicDescriptionLabel'),
 };
 
-const LOAD_LATEST_ID = 'project-settings-load-latest';
-
 /** The URL owns the section: read every render, never mirrored into state. */
-function parseSection(value: string | null): SectionId {
-  return value && SECTION_IDS.has(value) ? (value as SectionId) : 'basic';
+function parseSection(value: string | null, sections: readonly SectionConfig[]): SectionId {
+  return sections.find((s) => s.id === value)?.id ?? 'basic';
 }
 
 interface ProjectSettingsProps {
@@ -83,24 +82,22 @@ export function ProjectSettings({projectId}: ProjectSettingsProps) {
     );
   }, [legacyProtocolTarget, setSearchParams]);
 
-  const activeSection = parseSection(rawSection);
-  const selectSection = (id: SectionId) =>
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        next.set('section', id);
-        return next;
-      },
-      {replace: true},
-    );
+  const {role, isManager} = useProjectMemberRole(projectId);
+  const sections = role === 'viewer' ? VIEWER_SECTIONS : SECTIONS;
+  const activeSection = parseSection(rawSection, sections);
+  const {pathname} = useLocation();
+  const navigate = useGuardedNavigate();
+  const selectSection = (id: SectionId) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('section', id);
+    navigate(`${pathname}?${next}`, {replace: true});
+  };
   const {project, loading, hasUnsavedChanges, updateProject, saveProject, staleFields, loadLatest, keepMine} =
     useProjectSettings(projectId);
-  const {isManager} = useProjectMemberRole(projectId);
 
-  const {pathname} = useLocation();
   const save = async (): Promise<SaveOutcome> => {
     const outcome = await saveProject();
-    return outcome === 'stale' ? {goTo: () => document.getElementById(LOAD_LATEST_ID)?.focus()} : outcome;
+    return outcome === 'stale' ? {goTo: focusStaleFields} : outcome;
   };
   // The name and the description are kept while another section of Configuration is open. While the
   // banner asks which value stays, the answer is the person's.
@@ -141,28 +138,18 @@ export function ProjectSettings({projectId}: ProjectSettingsProps) {
   return (
     <div className="@container/view h-full flex flex-col bg-background">
       <SectionLayout
-        items={SECTIONS}
+        items={sections}
         activeId={activeSection}
         onSelect={(id) => { if (id !== activeSection) selectSection(id); }}
         ariaLabel={t('project', 'settingsSectionsAria')}
       >
           <div className="w-full p-2">
             {staleFields.length > 0 && (
-              <Alert
-                data-testid="project-settings-stale-banner"
-                className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-2 text-[13px]"
-              >
-                <p className="min-w-0 flex-1 basis-56">
-                  {t('project', 'staleBannerMessage')}{' '}
-                  <strong>{staleFields.map((key) => STALE_FIELD_LABELS[key] ?? key).join(', ')}</strong>
-                </p>
-                <Button id={LOAD_LATEST_ID} size="sm" variant="ghost" onClick={() => void loadLatest()}>
-                  {t('project', 'staleLoadLatest')}
-                </Button>
-                <Button size="sm" onClick={() => void keepMine()}>
-                  {t('project', 'staleKeepMine')}
-                </Button>
-              </Alert>
+              <StaleFieldsBanner
+                fields={staleFields.map((key) => STALE_FIELD_LABELS[key] ?? key)}
+                onLoadLatest={() => void loadLatest()}
+                onKeepMine={() => void keepMine()}
+              />
             )}
             {activeSection === 'basic' && (
               <BasicInfoSection project={project} onChange={updateProject} disabled={!isManager} />

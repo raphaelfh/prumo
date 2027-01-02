@@ -45,8 +45,8 @@ export function NavigationControls({className}: {className?: string}) {
             (e.target as HTMLInputElement).blur();
           }
         }}
-        // On touch 16px, or an iPhone zooms the page to it, and as high as the buttons beside it.
-        className="h-7 w-10 px-1 text-center text-[13px] tabular-nums [@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:text-base"
+        // On touch as high as the buttons beside it.
+        className="h-7 w-10 px-1 text-center text-[13px] tabular-nums [@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:min-h-0"
         aria-label={t('pdf', 'viewerCurrentPage')}
       />
       <span className="whitespace-nowrap px-1 text-[13px] tabular-nums text-muted-foreground">

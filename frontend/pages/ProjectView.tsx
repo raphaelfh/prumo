@@ -16,6 +16,7 @@ import {QualityAssessmentInterface} from "@/components/quality/QualityAssessment
 import {ScreeningTab} from "@/components/screening/ScreeningTab";
 import {ErrorState} from "@/components/patterns/ErrorState";
 import {useLibraryArticlesQuery} from "@/hooks/shared/useLibraryArticlesQuery";
+import {useListedDuplicates} from "@/hooks/articles/useListedDuplicates";
 import {useImportRunTracker, useSearchImportTracker} from "@/hooks/articles/usePubmedImport";
 import {ReportingTab} from "@/components/reporting/ReportingTab";
 import {SearchSection} from "@/components/search/SearchSection";
@@ -53,6 +54,8 @@ export default function ProjectView() {
   // The article list is its own query; the page renders it only after a
   // successful read, so a slow or failed read never looks like an empty project.
   const articlesQuery = useLibraryArticlesQuery(projectId || '');
+  // Read beside the list, which leaves the removed duplicates out.
+  const removedDuplicates = useListedDuplicates(projectId || '', activeTab === 'articles');
   const refreshArticles = () => void invalidateProjectArticles(queryClient, projectId || '');
   // Generation counter: a project navigation bumps it so an in-flight load for
   // the previous projectId resolves into a no-op instead of overwriting the
@@ -297,13 +300,9 @@ export default function ProjectView() {
                         onSelectArticle={openArticleEditorEdit}
                         onDismiss={closeArticleEditor}
                         onRestore={restoreArticleEditor}
-                        onComplete={() => {
-                            refreshArticles();
-                            closeArticleEditor();
-                        }}
                         list={({onArticleClick}) => {
-                            if (articlesQuery.data === undefined) {
-                                return articlesQuery.isError ? (
+                            if (articlesQuery.data === undefined || removedDuplicates.isPending) {
+                                return articlesQuery.isLoadingError ? (
                                     <ErrorState
                                         title={t('articles', 'loadErrorTitle')}
                                         message={t('articles', 'loadErrorMessage')}
@@ -316,6 +315,7 @@ export default function ProjectView() {
                             return (
                                 <ArticlesList
                                     articles={articlesQuery.data}
+                                    removedDuplicateIds={removedDuplicates.ids}
                                     onArticleClick={onArticleClick}
                                     projectId={projectId || ''}
                                     onArticlesChange={refreshArticles}

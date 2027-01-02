@@ -24,9 +24,9 @@ import {
 } from '@/hooks/hitl/useHitlConfig';
 import type { ProjectMemberSummary } from '@/hooks/hitl/useProjectMembers';
 import type { ProjectTemplate } from '@/hooks/hitl/useHITLProjectTemplates';
-import type { HitlConfigPayload } from '@/services/hitlConfigService';
 
 import { ConsensusConfigForm } from './ConsensusConfigForm';
+import { useConsensusDraft } from './useConsensusDraft';
 
 interface TemplateConsensusOverrideProps {
   projectId: string;
@@ -48,54 +48,14 @@ export function TemplateConsensusOverride({
   const upsert = useUpsertTemplateHitlConfig(projectId, template.id);
   const clear = useClearTemplateHitlConfig(projectId, template.id);
 
-  const [draft, setDraft] = useState<HitlConfigPayload>(() =>
-    config.data
-      ? {
-          reviewer_count: config.data.reviewer_count,
-          consensus_rule: config.data.consensus_rule,
-          arbitrator_id: config.data.arbitrator_id,
-        }
-      : {
-          reviewer_count: 1,
-          consensus_rule: 'unanimous',
-          arbitrator_id: null,
-        },
+  const {draft, setDraft, isIncomplete, save} = useConsensusDraft(
+    config.data,
+    upsert.mutateAsync,
+    t('consensus', 'saveSuccessTemplate'),
   );
 
-  // Re-hydrate the draft when the server config (re)loads — adjusted during
-  // render instead of via effect.
-  const [prevConfigData, setPrevConfigData] = useState(config.data);
-  if (config.data !== prevConfigData) {
-    setPrevConfigData(config.data);
-    if (config.data) {
-      setDraft({
-        reviewer_count: config.data.reviewer_count,
-        consensus_rule: config.data.consensus_rule,
-        arbitrator_id: config.data.arbitrator_id,
-      });
-    }
-  }
-
   const isOverridden = config.data ? !config.data.inherited : false;
-  const isArbitratorIncomplete =
-    draft.consensus_rule === 'arbitrator' && !draft.arbitrator_id;
-  const saveDisabled =
-    !canEdit ||
-    upsert.isPending ||
-    isArbitratorIncomplete;
-
-  const handleSave = async () => {
-    try {
-      await upsert.mutateAsync(draft);
-      toast.success(t('consensus', 'saveSuccessTemplate'));
-    } catch (err) {
-      toast.error(
-        `${t('consensus', 'saveError')}: ${
-          err instanceof Error ? err.message : 'unknown error'
-        }`,
-      );
-    }
-  };
+  const saveDisabled = !canEdit || upsert.isPending || isIncomplete;
 
   const handleClear = async () => {
     try {
@@ -175,7 +135,7 @@ export function TemplateConsensusOverride({
                   {t('consensus', 'templatesRemoveOverride')}
                 </Button>
               )}
-              <Button size="sm" onClick={handleSave} disabled={saveDisabled}>
+              <Button size="sm" onClick={() => void save()} disabled={saveDisabled}>
                 {upsert.isPending ? t('consensus', 'saving') : t('consensus', 'save')}
               </Button>
             </SettingsActions>

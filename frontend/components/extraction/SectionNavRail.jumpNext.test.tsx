@@ -6,12 +6,13 @@ vi.mock('@/lib/copy', () => ({ t: (_ns: string, key: string) => key }));
 
 import SectionNavRail from './SectionNavRail';
 import { RunEditabilityProvider } from '@/components/runs/RunEditabilityContext';
+import { progressOf } from '@/test/helpers/formProgress';
 
 const incomplete = [
-  { id: 's1', label: 'Participants', requiredTotal: 3, requiredFilled: 1, state: 'in_progress' as const, level: 0 as const },
+  { id: 's1', label: 'Participants', progress: progressOf(1, 3), state: 'in_progress' as const, level: 0 as const },
 ];
 const complete = [
-  { id: 's1', label: 'Participants', requiredTotal: 3, requiredFilled: 3, state: 'complete' as const, level: 0 as const },
+  { id: 's1', label: 'Participants', progress: progressOf(3, 3), state: 'complete' as const, level: 0 as const },
 ];
 
 describe('SectionNavRail jump-to-next-unfilled', () => {

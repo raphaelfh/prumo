@@ -9,8 +9,9 @@ const BASE: PrismaCountsRead = {
   duplicates_removed: 1,
   records_not_found: 0,
   other_removed: 1,
-  externally_selected: 2,
-  externally_selected_groups: [{source: 'Registry', selected_on: '2026-12-01', count: 2}],
+  externally_selected: 1,
+  selected_outside: 2,
+  selected_outside_groups: [{source: 'Registry', selected_on: '2026-12-01', count: 2}],
   screening_began: true,
   screened: 8,
   not_yet_screened: 0,
@@ -33,6 +34,8 @@ const BASE: PrismaCountsRead = {
   studies_current_reports: null,
   invariant_violations: [],
 };
+
+const NO_EXTERNAL: PrismaCountsRead = {...BASE, externally_selected: 0, selected_outside: 0, selected_outside_groups: []};
 
 const FT_OFF: PrismaCountsRead = {
   ...BASE,
@@ -57,7 +60,20 @@ describe('buildFlow', () => {
     expect(text(BASE, 'sought')).toContain('Reports: 4');
     expect(text(BASE, 'assessed')).toContain('Reports: 3');
     expect(text(BASE, 'reports_excluded')).toContain('wrong outcome: 1');
-    expect(text(BASE, 'included')).toContain('Reports: 2');
+    expect(text(NO_EXTERNAL, 'included')).toBe('Reports: 2');
+  });
+
+  it('includes the reports selected outside prumo in the total, and says how many they are', () => {
+    const shown = (c: PrismaCountsRead) => [byId(c).included.title, ...byId(c).included.lines.map((l) => l.trim())];
+    expect(shown(BASE)).toEqual(['Reports included', 'Reports: 4', 'By screening: 2', 'Selected outside prumo: 2']);
+    // Studies are counted among the reports by screening only, so no title promises all of them.
+    expect(shown({...BASE, studies_included: 1})).toEqual([
+      'Reports included', 'Reports: 4', 'By screening: 2, of 1 study', 'Selected outside prumo: 2',
+    ]);
+    expect(shown({...BASE, full_text_in_progress: true})).toEqual([
+      'Reports included', 'Reports: In progress', 'Selected outside prumo: 2',
+    ]);
+    expect(shown(FT_OFF)).toContain('Reports: 5');
   });
 
   it('tells the AI\'s exclusions and inclusions apart from people\'s, and drops the lines at zero', () => {
@@ -79,9 +95,9 @@ describe('buildFlow', () => {
   });
 
   it('counts reports only until somebody answered whether two describe one study', () => {
-    const unanswered = byId(BASE).included;
+    const unanswered = byId(NO_EXTERNAL).included;
     expect([unanswered.title, unanswered.lines]).toEqual(['Reports included', ['Reports: 2']]);
-    const answered = byId({...BASE, studies_included: 1, studies_reconciled_at: '2026-12-10T00:00:00Z'}).included;
+    const answered = byId({...NO_EXTERNAL, studies_included: 1, studies_reconciled_at: '2026-12-10T00:00:00Z'}).included;
     expect([answered.title, answered.lines]).toEqual(['Studies included', ['Studies: 1', 'Reports: 2']]);
   });
 
@@ -105,14 +121,12 @@ describe('buildFlow', () => {
   });
 
   it('omits the external box when nothing was selected outside prumo', () => {
-    const none = {...BASE, externally_selected: 0, externally_selected_groups: []};
-    expect(buildFlow(none).boxes.map((b) => b.id)).not.toContain('external');
+    expect(buildFlow(NO_EXTERNAL).boxes.map((b) => b.id)).not.toContain('external');
   });
 
   it('omits every full-text box when full text is off', () => {
     const ids = buildFlow(FT_OFF).boxes.map((b) => b.id);
     for (const id of ['sought', 'not_retrieved', 'assessed', 'reports_excluded']) expect(ids).not.toContain(id);
-    expect(text(FT_OFF, 'included')).toContain('Reports: 3');
     expect(text(FT_OFF, 'screened')).not.toContain('Maybe');
   });
 
@@ -243,7 +257,7 @@ describe('buildFlow', () => {
 
   it('wraps the source of an external selection too', () => {
     const name = 'x'.repeat(200);
-    const c = {...BASE, externally_selected_groups: [{source: name, selected_on: null, count: 2}]};
+    const c = {...BASE, selected_outside_groups: [{source: name, selected_on: null, count: 2}]};
     const lines = byId(c).external.lines;
     expect(lines.join('')).toContain(`${name}: 2`);
     expect(Math.max(...lines.map((l) => l.length))).toBeLessThanOrEqual(56);

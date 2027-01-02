@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from "react";
-import {useLocation, useNavigate, useSearchParams} from "react-router";
+import {Navigate, useLocation, useSearchParams} from "react-router";
 import {AuthAlert} from "@/components/auth/AuthAlert";
 import {EmailSent} from "@/components/auth/EmailSent";
 import {NewPasswordFields} from "@/components/auth/NewPasswordFields";
@@ -11,6 +11,7 @@ import type {ErrorResult} from "@/lib/error-utils";
 import {resendConfirmation, resetPasswordForEmail, signInWithPassword, signUp} from "@/services/authService";
 import {RESET_PASSWORD_PATH, safeReturnPath} from "@/lib/routes";
 import {Button} from "@/components/ui/button";
+import {useAuth} from "@/contexts/AuthContext";
 import {Input} from "@/components/ui/input";
 import {Label} from "@/components/ui/label";
 import {toast} from "sonner";
@@ -125,6 +126,10 @@ const NOTICES = {
         title: t("auth", "sessionEnded"), desc: null,
         icon: Info, box: "border-warning/30 bg-warning/10", mark: "text-warning",
     },
+    workLost: {
+        title: t("auth", "workLost"), desc: null,
+        icon: Info, box: "border-warning/30 bg-warning/10", mark: "text-warning",
+    },
 } as const;
 
 function Notice({notice, onNewLink}: { notice: SignInNotice; onNewLink: () => void }) {
@@ -162,8 +167,6 @@ function LoginForm({
     notice: SignInNotice | null;
     goTo: (view: ViewState) => void;
 }) {
-    const navigate = useNavigate();
-    const location = useLocation();
     const [password, setPassword] = useState("");
     const [loading, setLoading] = useState(false);
     const [resending, setResending] = useState(false);
@@ -182,8 +185,8 @@ function LoginForm({
             });
             return;
         }
+        // The page goes on by itself once the session is there.
         toast.success(t("auth", "loginSuccess"));
-        navigate(safeReturnPath((location.state as SignInState | null)?.from));
     };
 
     const handleResend = async () => {
@@ -265,8 +268,6 @@ function LoginForm({
 // ─── RegisterForm ─────────────────────────────────────────────────────────────
 
 function RegisterForm({email, onEmailChange, goTo}: EmailProps & { goTo: (view: ViewState) => void }) {
-    const navigate = useNavigate();
-    const location = useLocation();
     const [form, setForm] = useState({fullName: "", password: "", confirmPassword: ""});
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -285,16 +286,9 @@ function RegisterForm({email, onEmailChange, goTo}: EmailProps & { goTo: (view: 
             return;
         }
         // Supabase returns a session when email confirmations are disabled
-        // (the local CLI default). In that case the user is already
-        // authenticated; navigate to the dashboard instead of parking
-        // them on a "check your email" screen for an email that will
-        // never arrive.
-        if (result.data.sessionReady) {
-            toast.success(t("auth", "loginSuccess"));
-            navigate(safeReturnPath((location.state as SignInState | null)?.from));
-        } else {
-            goTo("confirmationSent");
-        }
+        // (the local CLI default): no email will arrive, and the page goes on by itself.
+        if (result.data.sessionReady) toast.success(t("auth", "loginSuccess"));
+        else goTo("confirmationSent");
     };
 
     return (
@@ -422,6 +416,7 @@ const VIEW_HEADINGS: Record<ViewState, { title: string; subtitle?: string }> = {
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export default function Auth() {
+    const {user} = useAuth();
     // The recovery page links here with ?view=forgotPassword, the welcome page with ?view=register.
     const [params] = useSearchParams();
     const asked = params.get("view");
@@ -446,6 +441,9 @@ export default function Auth() {
     };
     const emailProps = {email, onEmailChange: setEmail};
     const backToLogin = () => goTo("login");
+
+    // In place of this page: Back never shows a sign-in form to somebody who is signed in.
+    if (user) return <Navigate to={safeReturnPath((location.state as SignInState | null)?.from)} replace/>;
 
     return (
         <div className="flex min-h-screen">

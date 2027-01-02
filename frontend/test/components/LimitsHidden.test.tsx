@@ -70,7 +70,13 @@ describe('LimitsSection, hidden', () => {
   it.each([
     ['Cancel', () => userEvent.click(dialog().getByRole('button', {name: 'Cancel'}))],
     ['Close', () => userEvent.click(dialog().getByRole('button', {name: 'Close'}))],
-    ['Escape', () => userEvent.keyboard('{Escape}')],
+    [
+      'Escape, which asks,',
+      async () => {
+        await userEvent.keyboard('{Escape}');
+        await userEvent.click(await screen.findByRole('button', {name: 'Close without saving'}));
+      },
+    ],
   ])('%s drops what was written, and the next limit starts empty', async (_, close) => {
     const {heard} = mount();
     await writeHalf();

@@ -179,6 +179,7 @@ async def test_found_and_imported_stand_per_search(db_session: AsyncSession) -> 
         "register_run": None,
         "found": 812,
         "imported": 810,
+        "repeated": 0,
         "refused": 0,
         "not_found": 0,
         "unreadable": 0,

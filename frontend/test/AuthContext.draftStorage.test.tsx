@@ -6,6 +6,7 @@ import {describe, expect, it, vi} from 'vitest';
 
 const hoisted = vi.hoisted(() => ({listener: null as null | ((event: string, session: unknown) => void)}));
 
+vi.mock('@/lib/auth/startOver', () => ({startOver: vi.fn()}));
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
     auth: {

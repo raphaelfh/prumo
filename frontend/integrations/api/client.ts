@@ -10,8 +10,10 @@
 
 import {isAuthRetryableFetchError} from "@supabase/supabase-js";
 import {failureMessage} from "@/integrations/api/failureMessage";
+import {signedFetch} from "@/integrations/signedFetch";
 import {supabase} from "@/integrations/supabase/client";
 import {t} from "@/lib/copy";
+import {NO_CONNECTION} from "@/lib/error-utils";
 import type {components} from "@/types/api/schema";
 
 /** The FastAPI origin (VITE_API_URL, else the local dev server). The ONE reader of the env var. */
@@ -80,11 +82,7 @@ export class ApiError extends Error {
   }
 }
 
-const NETWORK_ERROR = "NETWORK_ERROR";
-const lostConnection = () => new ApiError(NETWORK_ERROR, t("common", "errors_connectionError"), 0);
-
-/** The request never got an answer. */
-export const isNoConnection = (error: unknown): boolean => error instanceof ApiError && error.code === NETWORK_ERROR;
+const lostConnection = () => new ApiError(NO_CONNECTION, t("common", "errors_connectionError"), 0);
 
 /** Signs the request and sends it: what both clients share. */
 async function send(
@@ -109,7 +107,7 @@ async function send(
     }
   }
 
-  return fetch(`${getApiBaseUrl()}${endpoint}`, {...init, headers, body: body ? JSON.stringify(body) : undefined});
+  return signedFetch(`${getApiBaseUrl()}${endpoint}`, {...init, headers, body: body ? JSON.stringify(body) : undefined});
 }
 
 /** A browser reports a request that never got an answer as a TypeError, each in its own words. */
@@ -271,22 +269,6 @@ export async function zoteroClient<T>(
   });
 }
 
-
-// Create one entry of a repeating section, with its singleton children, in
-// one transaction. Replaces the browser-side PostgREST insert: the key value
-// is recorded as a ReviewerDecision, which only the server may author.
-export type EntryCreateRequest = components['schemas']['EntryCreateRequest'];
-
-export type EntryCreateResponse = components['schemas']['EntryCreateResponse'];
-
-export async function createEntry(
-  body: EntryCreateRequest
-): Promise<EntryCreateResponse> {
-  return apiClient<EntryCreateResponse>("/api/v1/extraction/instances", {
-    method: "POST",
-    body,
-  });
-}
 
 // Delete SEVERAL entries of a repeating section in one transaction. Not a
 // loop of the browser's single PostgREST delete: an entry cascades to its

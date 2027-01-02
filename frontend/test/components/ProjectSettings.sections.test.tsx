@@ -10,6 +10,7 @@ const hookState = vi.hoisted(() => ({
   loadLatest: vi.fn(),
   keepMine: vi.fn(),
   isManager: true,
+  role: 'manager',
   loading: false,
 }));
 vi.mock('@/hooks/useProjectSettings', () => ({
@@ -29,7 +30,7 @@ vi.mock('@/hooks/useProjectSettings', () => ({
   },
 }));
 vi.mock('@/hooks/useProjectMemberRole', () => ({
-  useProjectMemberRole: () => ({isManager: hookState.isManager}),
+  useProjectMemberRole: () => ({isManager: hookState.isManager, role: hookState.role}),
 }));
 vi.mock('@/components/project/settings/BasicInfoSection', () => ({
   BasicInfoSection: ({onChange, disabled}: {onChange: (patch: object) => void; disabled?: boolean}) => (
@@ -80,9 +81,18 @@ beforeEach(() => {
   vi.clearAllMocks();
   hookState.staleFields = [];
   hookState.isManager = true;
+  hookState.role = 'manager';
 });
 
 describe('ProjectSettings sections', () => {
+  it('has no AI engine for a viewer, who starts no run: its address opens the first section', () => {
+    Object.assign(hookState, {role: 'viewer', isManager: false});
+    renderAt('?tab=settings&section=ai-engine');
+    expect(screen.queryByTestId('section-ai-engine')).toBeNull();
+    expect(screen.queryByText('tabAiEngine')).toBeNull();
+    expect(screen.getByTestId('section-basic')).toBeInTheDocument();
+  });
+
   it('renders the section named in the URL and omits protocol tabs', () => {
     renderAt('?tab=settings&section=ai-engine');
     expect(screen.getByTestId('section-ai-engine')).toBeInTheDocument();
@@ -164,22 +174,22 @@ describe('ProjectSettings actions', () => {
 describe('ProjectSettings stale banner', () => {
   it('shows no banner while nothing is stale', () => {
     renderAt('?tab=settings&section=basic');
-    expect(screen.queryByTestId('project-settings-stale-banner')).toBeNull();
+    expect(screen.queryByTestId('stale-fields-banner')).toBeNull();
   });
 
   it('names the contested fields and wires Load latest / Keep mine', async () => {
     hookState.staleFields = ['name', 'description'];
     renderAt('?tab=settings&section=basic');
 
-    const banner = screen.getByTestId('project-settings-stale-banner');
+    const banner = screen.getByTestId('stale-fields-banner');
     expect(banner).toHaveAttribute('role', 'alert');
-    expect(banner).toHaveTextContent('staleBannerMessage');
+    expect(banner).toHaveTextContent('staleFieldsMessage');
     expect(banner).toHaveTextContent('basicProjectNameLabel');
     expect(banner).toHaveTextContent('basicDescriptionLabel');
 
-    await userEvent.click(within(banner).getByRole('button', {name: 'staleLoadLatest'}));
+    await userEvent.click(within(banner).getByRole('button', {name: 'staleFieldsLoadLatest'}));
     expect(hookState.loadLatest).toHaveBeenCalledTimes(1);
-    await userEvent.click(within(banner).getByRole('button', {name: 'staleKeepMine'}));
+    await userEvent.click(within(banner).getByRole('button', {name: 'staleFieldsKeepMine'}));
     expect(hookState.keepMine).toHaveBeenCalledTimes(1);
   });
 });

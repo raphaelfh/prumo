@@ -96,7 +96,14 @@ export const consensus = {
     panelRationaleLabel: 'Rationale (optional)',
     panelRationalePlaceholder:
         'Why use an answer that no reviewer gave?',
-    overridePublishFailed: 'Could not save this answer',
+    answerNotSaved: 'Your answer was not saved.',
+    answerNotSavedRetry: 'Try again.',
+    // What was written for a question whose place in the table is gone
+    unsavedTitle: 'Written here and not saved',
+    unsavedCopy: 'Copy the text',
+    unsavedDiscard: 'Discard',
+    // A reviewer's answer that was refused, in the locked table
+    answerRefused: 'Not saved: {{value}}',
 
     // Per-cell AI trace (spec 2026-07-04 D1/D4)
     traceTitle: 'AI used by {{name}}',
@@ -110,7 +117,7 @@ export const consensus = {
     // Resolved-state summary
     resolvedFromReviewer: 'from {{reviewer}}',
     resolvedCustom: 'another answer',
-    resolvedRationaleLabel: 'Rationale',
+    resolvedRationale: 'Rationale: {{text}}',
     change: 'Change',
 } as const;
 

@@ -23,17 +23,19 @@ tree to build.
 
 from __future__ import annotations
 
-from uuid import UUID, uuid4
+from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.extraction import ExtractionEntityType, ProjectExtractionTemplate
-from app.models.extraction_versioning import TemplateKind
+from app.models.extraction_versioning import ExtractionTemplateVersion, TemplateKind
 from app.schemas.hitl_session import CloneTemplateResponse
 from app.services.project_template_active_service import (
     deactivate_sibling_extraction_templates,
     flush_activation,
 )
+from app.services.repeated_create import hold_new_id
 from app.services.template_versioning import (
     TemplateVersionService,
 )
@@ -50,16 +52,21 @@ async def create_blank_template(
     name: str,
     description: str | None,
     user_id: UUID,
+    request_id: UUID | None = None,
 ) -> CloneTemplateResponse:
     """Create a NEW active project template with its first section and publish v1.
 
     Runs inside the caller's transaction; the caller commits. A concurrent
     activation surfaces as the ``ConflictError`` ``flush_activation`` raises.
     """
+    template_id = await hold_new_id(db, request_id, project_id)
+    made = await _version_of(db, template_id)
+    if made is not None:
+        return _created(template_id, made)
     await deactivate_sibling_extraction_templates(db, project_id=project_id, keep_active_id=None)
 
     tpl = ProjectExtractionTemplate(
-        id=uuid4(),
+        id=template_id,
         project_id=project_id,
         global_template_id=None,
         name=name,
@@ -90,9 +97,28 @@ async def create_blank_template(
     republished = await TemplateVersionService(db).republish(
         project_id=project_id, project_template_id=tpl.id, user_id=user_id
     )
+    return _created(tpl.id, republished.version_id)
+
+
+async def _version_of(db: AsyncSession, template_id: UUID) -> UUID | None:
+    """The first version of the template, or None when there is no such template.
+
+    The id comes from ``hold_new_id`` with the project in it, so it names no other project's template.
+    """
+    return (
+        await db.execute(
+            select(ExtractionTemplateVersion.id)
+            .where(ExtractionTemplateVersion.project_template_id == template_id)
+            .order_by(ExtractionTemplateVersion.version)
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+
+def _created(template_id: UUID, version_id: UUID) -> CloneTemplateResponse:
     return CloneTemplateResponse(
-        project_template_id=tpl.id,
-        version_id=republished.version_id,
+        project_template_id=template_id,
+        version_id=version_id,
         entity_type_count=1,
         field_count=0,
         created=True,

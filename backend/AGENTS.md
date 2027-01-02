@@ -49,6 +49,9 @@ before writing code. This file is the always-true core.
   Errors reach the client as `error.message`, not FastAPI's default
   `detail`: raise `HTTPException` or an `AppError` subclass and let
   `app/core/error_handler.py` wrap it.
+- A create whose answer may get lost takes the client's `request_id`: `repeated_create.hold_new_id`
+  derives the row's id from it and the scope, then the service returns the row that is there. The
+  client sends it through `createOnce` (`frontend/integrations/api/repeat.ts`).
 - Map an `IntegrityError` by constraint NAME with
   `app/core/integrity.py::violates_constraint`, never by raw SQLSTATE:
   Postgres 18 reports ON DELETE RESTRICT as 23001, not 23503.
@@ -105,11 +108,14 @@ guard that drifted or was never made.
   same test. The external scope is `external_selection_service.external_scope_ids`
   (selected, still in the project, minus `screening_review_service.excluded_article_ids`,
   whose test is `screening_outcome.is_exclude`). Outcomes only: nothing a peer
-  decided leaves it. PRISMA's external box is
-  `external_selection_service.unanswered_groups`: selected, with no answer. The Overview (`project_overview_service.build_overview`)
+  decided leaves it. What the review has only because it was selected is
+  `external_selection_service.selected_outside`, with its groups: the one figure of the Overview, Counts,
+  the diagram and Methods, whoever answered there. `unanswered_count` (`externally_selected`) is a term of the
+  sum of the identified records and is shown nowhere. The Overview (`project_overview_service.build_overview`)
   counts screening only through `assignment_states` + `screening_outcome.caller_status`
   and reads the included set through `included_article_ids`, so its figures never exceed what
-  the records list shows the same role; it adds no predicate. Its references are
+  the records list shows the same role; it adds no predicate. A stage card counts
+  the reports selected outside prumo apart (`external_in_scope`). Its references are
   `prisma_service.identification`, the figures Reporting prints; a full text needs a PDF while it has no
   outcome and no MAIN file (`frontend/lib/screening/pdfFilter.ts` is the twin in the list). The one next
   action, and its order, is `project_overview_actions.choose_next_action`. Export
@@ -148,13 +154,19 @@ guard that drifted or was never made.
   `FOR SHARE` (`settings_for_share`), setting a choice and the first answer, which stores
   one, `FOR UPDATE`; never upgrade in one
   transaction. Read the policy after the share lock returns.
+- **Changing how a question was settled in consensus** → `ExtractionConsensusService.record_consensus`
+  alone compares the decision its author saw (`seen_consensus_id`) with the standing one, under the
+  run lock; the same choice sent twice stores one row.
 - **An article stays in its project**: the database refuses a changed `articles.project_id` for
   every role (0127). Rows from before it may still have moved, so a read keeps binding an
   assignment to the article's current project.
 - **Extraction work** → `duplicate_repository.extraction_work`: somebody answered, the AI proposed
   a value, or one was published. A form only opened, or an entry without an answer, is none; never
-  ask whether a run exists. Opening a form goes through `article_read_service.hold_for_extraction`,
-  and whatever writes the first answer, proposal or final answer, or finishes, through
+  ask whether a run exists. `DuplicateRepository.with_form_answers` is the same rule without what only
+  the AI proposed. Of an included record it is told only through `screening_form_answers`, because it
+  tells that somebody began the form, never whose or what: `form_answers` of a row to who may replace
+  their answer or rule on it now, `undoable.leaves_included` of the one answer that Undo takes back.
+  Opening a form goes through `article_read_service.hold_for_extraction`, and whatever writes the first answer, proposal or final answer, or finishes, through
   `hold_run_for_work`, before any other lock (ADR 0029). The AI asks the same before it reads the
   PDF and before each paid step (`Pipeline.before_external_work`): a removed duplicate ends the
   attempt, never one section.
@@ -273,7 +285,8 @@ guard that drifted or was never made.
   request path, query and validation errors go through `app/core/redaction.py`.
   A new free-text path parameter fails `test_request_trace_privacy.py`.
 - **What a protocol still needs** → `protocol_needs.protocol_needs`, by review type, asked
-  by the page and the Overview; never re-derive it.
+  by the page and the Overview; never re-derive it. A [blank] of a starting text still in a field
+  counts (`protocol_blanks.BLANKS`, the same ones as `frontend/lib/copy/protocolTexts.ts`).
 - **"May THIS person see an AI result of this record"** → `screening_ai_results.may_see`
   (title/abstract; the choice in force, their own answers, `caller_status`; no manager bypass).
   The result rows are read for people only by `screening_ai_results.readings_of`, and which row
@@ -322,6 +335,10 @@ guard that drifted or was never made.
 - **What Methods says of extraction and quality** → `reporting_forms_methods.forms_facts`: reports whose
   current run is finalized only, chosen by the export's `eligible_consensus`. No figure, null or gap there
   may move with the work on a report that is not published (`test_reporting_forms_methods.py`).
+- **Which required questions have no answer** → `required_answers.unanswered_required`, for the refusal to publish
+  an extraction and for the published assessments that the Overview and Methods count and the list names (`incomplete_assessments`).
+- **Which type of review a quality tool is made for** → `made_for` of the catalogue (`template_catalogue_service`);
+  the Overview asks `offers_tool_for`.
 - **"May THIS person see a colleague's key term"** → `screening_term_service.visible_terms`,
   the only reader of `screening_terms` for a page. It asks `assignment_states`' loader and
   `reveals_peers` for the records the rows name, and runs the same queries whether or not a
@@ -415,7 +432,13 @@ guard that drifted or was never made.
   service wrapper (`assert_instance_in_coordinate`), not the repo.
 - **The groups of copies that wait** → `duplicate_read_service.waiting_groups`, the one
   reader: what is shown, counted and answered is grouped by it. Never read the stored pairs
-  as groups.
+  as groups. Articles a person selected (`chosen`, two to five) are one group through
+  `duplicate_read_service.chosen_group`: stored nowhere before the answer, so nothing waits for it
+  or is held, and answered by the same `answer` with its locks, confirmation and Undo. Any article can
+  be asked about there, so `DuplicateReadService.chosen` tells of a screening answer only where the
+  record has an outcome in that step or the caller answered it
+  (`_answers_known`), by the same statements whatever stands on it: an assignment at full text already
+  tells that somebody kept the article.
 - **A duplicate ruling in its author and project** → `duplicate_answer_service.owned_verdicts`
   (Undo; missing, foreign, another person's or itself an Undo: one 404).
 - **A possible duplicate kept out of the queue** → `duplicate_read_service.held_copies` with

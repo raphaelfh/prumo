@@ -51,7 +51,7 @@ export function PrismaDiagramView({projectId}: {projectId: string}) {
   }
 
   // A figure of zeros is nothing to publish. Any other figure of it comes from one of these two.
-  if (counts.identified_total === 0 && counts.externally_selected === 0) {
+  if (counts.identified_total === 0 && !counts.selected_outside) {
     return (
       <div className="mx-auto flex max-w-xl flex-col items-center gap-3 px-4 py-12 text-center">
         <h2 className="text-sm font-semibold text-foreground">{t('reporting', 'diagramEmptyTitle')}</h2>

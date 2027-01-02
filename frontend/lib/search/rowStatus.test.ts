@@ -72,6 +72,13 @@ describe('rowStatus', () => {
       'plain',
     ],
     [
+      'copies of a record in one file, which are no fault of the import',
+      {imported: 33, reported_count: 33, repeated: 1},
+      '33 imported',
+      ['1 of them is a further copy in the same file. Reporting counts the record once.'],
+      'done',
+    ],
+    [
       'not imported with a reason',
       {reported_count: 37, imported: 0, not_imported_reason: 'no format prumo reads'},
       'Not imported: no format prumo reads',

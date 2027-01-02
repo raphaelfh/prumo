@@ -46,6 +46,7 @@ const hoisted = vi.hoisted(() => ({
   storedSession: null as unknown,
 }));
 
+vi.mock('@/lib/auth/startOver', () => ({startOver: vi.fn()}));
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
     auth: {
@@ -238,12 +239,10 @@ describe('background jobs are scoped to one identity', () => {
     await emit('SIGNED_OUT', null);
     expect(bell()).toBeNull();
 
-    await signInAs('u2');
-    await openBell();
-
-    expect(screen.queryByText(new RegExp(A_COLLECTION))).not.toBeInTheDocument();
-    expect(screen.getByText(/no notifications/i)).toBeInTheDocument();
-    // And it is gone from storage, so B's next reload cannot resurrect it.
+    await emit('SIGNED_IN', sessionFor('u2'));
+    expect(bell()).toBeNull();
+    expect(useBackgroundJobs.getState().jobs).toHaveLength(0);
+    // And it is gone from storage, so the app that B then loads does not find it.
     expect(localStorage.getItem(PERSIST_KEY)).not.toContain('private collection');
   });
 
@@ -263,12 +262,7 @@ describe('background jobs are scoped to one identity', () => {
     // user, no SIGNED_OUT, while the bell stays mounted.
     await emit('SIGNED_IN', sessionFor('u2'));
 
-    // Re-open before asserting. ProtectedRoute keys the subtree on user.id,
-    // so this remounts NotificationCenter and resets its `open` state — the
-    // row leaves the DOM whether or not anything was reset, and an assertion
-    // on the closed menu would pass against no fix at all.
-    await openBell();
-    expect(screen.queryByText(new RegExp(A_COLLECTION))).not.toBeInTheDocument();
+    expect(bell()).toBeNull();
     expect(useBackgroundJobs.getState().jobs).toHaveLength(0);
   });
 

@@ -174,14 +174,14 @@ describe("ExtractionFullScreen — bootstrap through the API", () => {
     expect(breadcrumb().getByText("Untitled article")).toBeInTheDocument();
   });
 
-  it("renders the not-found state for an article outside the project's worklist", async () => {
+  it("says so when the article is not in the project any more", async () => {
     const byDefault = vi.mocked(apiClient).getMockImplementation()!;
     vi.mocked(apiClient).mockImplementation(async (url, options) => {
-      if (url === "/api/v1/hitl/sessions") throw new ApiError("NOT_FOUND", "Article not found", 404);
+      if (url === "/api/v1/hitl/sessions") throw new ApiError("ARTICLE_NOT_IN_PROJECT", "From the server", 404);
       return byDefault(url, options);
     });
     renderExtractionPage("/projects/p1/extraction/a-foreign");
-    expect(await screen.findByText(pages.extractionScreenErrorLoad)).toBeInTheDocument();
+    expect(await screen.findByText("This article is no longer in the project")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^back$/i })).toBeInTheDocument();
     // Not a redirect: the user stays on the route with the Back affordance.
     expect(screen.getByTestId("probe-location")).toHaveTextContent("/projects/p1/extraction/a-foreign");

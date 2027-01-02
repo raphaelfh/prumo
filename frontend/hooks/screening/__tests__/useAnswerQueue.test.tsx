@@ -83,7 +83,7 @@ function backend() {
   };
   const undoable = (): Undoable | null => {
     const id = state.order.at(-1);
-    return id === undefined ? null : {assignment_id: id, decision_id: state.answers.get(id)!.id};
+    return id === undefined ? null : {assignment_id: id, decision_id: state.answers.get(id)!.id, leaves_included: false};
   };
   const listed = (r: ScreeningRecordRow): ScreeningRecordRow => {
     const mine = state.answers.get(r.assignment_id);
@@ -243,7 +243,7 @@ describe('useAnswerQueue', () => {
     press('include');
     await waitFor(() => expect(rowInCache('a1').status).toBe('included'));
     expect(rowInCache('a1')).toMatchObject({my_decision: 'include', outcome: 'include', outcome_kind: 'solo', my_answered_at: '2026-01-01T00:00:00Z'});
-    expect(listInCache().undoable).toEqual({assignment_id: 'a1', decision_id: 'd1'});
+    expect(listInCache().undoable).toEqual({assignment_id: 'a1', decision_id: 'd1', leaves_included: false});
     expect(client.getQueryData<ScreeningAssignmentRead>(screeningKeys.assignment('a1'))!.status).toBe('decided');
     expect(state.lists).toBe(1);
 
@@ -269,7 +269,7 @@ describe('useAnswerQueue', () => {
       expect(client.getQueryState(screeningKeys.records('p1', 'title_abstract'))!.dataUpdateCount).toBeGreaterThan(before),
     );
     expect(rowInCache('a1')).toMatchObject({status: 'included', my_decision: 'include'});
-    expect(listInCache().undoable).toEqual({assignment_id: 'a1', decision_id: 'd1'});
+    expect(listInCache().undoable).toEqual({assignment_id: 'a1', decision_id: 'd1', leaves_included: false});
     act(() => queue.step(-1));
     expect(queue.snapshot().open?.id).toBe('a2');
   });
@@ -292,7 +292,7 @@ describe('useAnswerQueue', () => {
     );
     expect(state.lists).toBe(2);
     expect(rowInCache('a1')).toMatchObject({status: 'included', my_decision: 'include'});
-    expect(listInCache().undoable).toEqual({assignment_id: 'a1', decision_id: 'd1'});
+    expect(listInCache().undoable).toEqual({assignment_id: 'a1', decision_id: 'd1', leaves_included: false});
   });
 
   it('a list read started again after a save shows what the server says now', async () => {

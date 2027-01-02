@@ -7,6 +7,7 @@
  */
 import {t} from '@/lib/copy';
 import type {ProtocolFieldsCopyKey} from '@/lib/copy/protocolFields';
+import {firstBlank} from '@/lib/protocol/blanks';
 import type {components} from '@/types/api/schema';
 
 export type ProtocolDocument = components['schemas']['ProtocolDocument'];
@@ -326,13 +327,20 @@ export const fieldId = (key: ProtocolFieldKey, prefix = ''): string => `${prefix
 export const PLAN_PREFIX = 'search-';
 
 /**
- * The needs still open. An edited field is counted from what is typed and not yet saved; for any
- * other the server's word stands, which content cannot tell (an unconfirmed review type).
+ * The needs still open. An edited field is counted from what is typed and not yet saved, blanks of a
+ * starting text included; for any other the server's word stands, which content cannot tell (an
+ * unconfirmed review type). A field nobody needs is open while it holds such a blank.
  */
 export function openNeeds(edits: Edits, read: ProtocolRead): ProtocolNeed[] {
-  return read.needs.filter((need) => {
+  const listed = new Set(read.needs.map((need) => need.key));
+  const typed = (Object.keys(edits) as ProtocolFieldKey[])
+    .filter((key) => !listed.has(key))
+    .map((key) => ({key, section: PROTOCOL_FIELDS[key].section, minimum: 0, missing: false}));
+  return [...read.needs, ...typed].filter((need) => {
     const key = need.key as ProtocolFieldKey;
-    return key in edits ? contentCount(edits[key] as FieldValue) < need.minimum : need.missing;
+    if (!(key in edits)) return need.missing;
+    const value = edits[key] as FieldValue;
+    return contentCount(value) < need.minimum || firstBlank(value) !== undefined;
   });
 }
 

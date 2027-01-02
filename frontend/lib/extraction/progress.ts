@@ -1,6 +1,6 @@
 import type { ExtractionField } from '@/types/extraction';
 import { isValueEmpty } from '@/lib/extraction/valueSemantics';
-import { coordKey, parseCoordKey } from '@/lib/runs/coord';
+import { coordKey } from '@/lib/runs/coord';
 
 /**
  * Minimal projection of an entity type needed for progress computation.
@@ -16,147 +16,62 @@ export interface ProgressEntityProjection {
   is_required?: boolean;
 }
 
-export interface RequiredFieldProgress {
-  completedFields: number;
-  totalFields: number;
-  completionPercentage: number;
-  isComplete: boolean;
+export interface FormProgress {
+  /** Answered questions, of those counted. */
+  completed: number;
+  total: number;
+  percentage: number;
+  /** The required questions alone, which Finish waits for. */
+  requiredTotal: number;
+  requiredLeft: number;
 }
 
 /**
- * THE canonical extraction-progress metric — the single source of truth for
- * "how much of the form is done", shared by the form header, the HITL article
- * list, the extraction table and the dashboard so the same article never shows
- * a different percentage in different views.
+ * THE progress of a form: the rail, the section headers, the entry cards and
+ * the worklists ask here, so the same article never shows two percentages.
  *
- * Metric: count of `(instance × required_field)` coordinates that hold a
- * non-empty value, over a denominator of `Σ required_field_count ×
- * instanceCount` per entity type. Only **required** fields count (matches the
- * finalize gate, i.e. the user-facing definition of "complete"); optional
- * fields are ignored in both numerator and denominator.
+ * A section counts its required questions, or all of them when none is
+ * required: its answers then count for something, and a mixed section is done
+ * when what is owed is there. One question counts once per entry. Filled means
+ * filled by the shared oracle (`isValueEmpty`), as at the finalize gate.
  *
- * `instanceIdsByEntityType` (optional) supplies the TRUE instance set per
- * entity type. Callers with `cardinality='many'` entities (e.g. several
- * prediction models) MUST pass it: otherwise the denominator is derived only
- * from filled value keys and an article with 3 empty model instances + 1
- * filled reads 100% (regression #55). When omitted, the instance set is
- * derived from the value keys — the header's historical behaviour, preserved
- * unchanged because the form holds every instance's keys already.
+ * `entries` is the true set of entries by section: one without answers counts as
+ * open, and a value of an entry outside the set (another entry's, when one is
+ * measured) counts on neither side. A section absent from it has no entry and
+ * counts nothing, unless the template requires the section, which then owes one.
  *
- * The set scopes BOTH sides: a value whose instance is not in it is skipped in
- * the numerator, so a caller measuring a SUBSET of the article (the nav rail's
- * nested section under one entry, an entry card's own subtree) can no longer
- * read another entry's filled values against its own slot count — which used to
- * push `completedFields` past `totalFields` and mark an empty section complete.
- * This also matches the finalize gate, which counts per EXISTING instance and
- * so never sees a value from an instance outside the set.
- *
- * When the authoritative set IS supplied, an entity type with **no instances**
- * contributes to the denominator only if the template marks it `is_required`:
- * an optional `cardinality='many'` entity (e.g. "Prediction Models" with
- * `is_required=false` and zero models added) — and its child sections — reach
- * 100% instead of stranding the form below the finalize gate (the "40%, can't
- * submit" bug); a required entity keeps a phantom slot so the form stays below
- * 100% until at least one instance is added. This is template-driven, so the
- * behaviour adapts to each user's template, not just CHARMS. The value-key
- * fallback keeps the historical phantom-1 so a not-yet-typed singleton is still
- * represented when no explicit set is available.
- *
- * `values` is keyed by `coordKey` → value (the shape the form and
- * both tables build).
+ * `values` is keyed by `coordKey`.
  */
-export function computeRequiredFieldProgress(
+export function computeProgress(
   values: Record<string, unknown>,
   entityTypes: ProgressEntityProjection[],
-  instanceIdsByEntityType?: Map<string, Set<string>>,
-): RequiredFieldProgress {
-  const fieldToEntityType = new Map<string, string>();
-  const requiredFieldIdsByEntityType = new Map<string, Set<string>>();
+  entries: ReadonlyMap<string, ReadonlySet<string>>,
+): FormProgress {
+  let completed = 0;
+  let total = 0;
+  let requiredTotal = 0;
+  let requiredLeft = 0;
   for (const et of entityTypes) {
-    const required = new Set<string>();
-    for (const field of et.fields) {
-      fieldToEntityType.set(field.id, et.id);
-      if (field.is_required) required.add(field.id);
-    }
-    requiredFieldIdsByEntityType.set(et.id, required);
-  }
-
-  // Observed instances per entity type: prefer the explicit set (true count,
-  // so empty cardinality='many' instances still count in the denominator);
-  // else derive from filled value keys.
-  //
-  // The set is "authoritative" only when the caller passed it: then an entity
-  // type absent from it genuinely has zero instances and contributes no
-  // required-field slots. When derived from value keys we cannot tell "no
-  // instance" from "instance with no values typed yet", so we keep the
-  // phantom-1 fallback for that path.
-  const authoritative = instanceIdsByEntityType !== undefined;
-  let observedInstances: Map<string, Set<string>>;
-  if (instanceIdsByEntityType) {
-    observedInstances = instanceIdsByEntityType;
-  } else {
-    observedInstances = new Map<string, Set<string>>();
-    for (const key of Object.keys(values)) {
-      const { instanceId, fieldId } = parseCoordKey(key);
-      const etId = fieldToEntityType.get(fieldId);
-      if (!etId) continue;
-      let set = observedInstances.get(etId);
-      if (!set) {
-        set = new Set();
-        observedInstances.set(etId, set);
-      }
-      set.add(instanceId);
+    const ids = [...(entries.get(et.id) ?? [])];
+    const entryCount = entries.has(et.id) || !et.is_required ? ids.length : 1;
+    const required = et.fields.filter((f) => f.is_required);
+    const counted = required.length > 0 ? required : et.fields;
+    const asked = counted.length * entryCount;
+    const answered = ids.reduce(
+      (sum, id) => sum + counted.filter((f) => !isValueEmpty(values[coordKey(id, f.id)])).length, 0);
+    total += asked;
+    completed += answered;
+    if (required.length > 0) {
+      requiredTotal += asked;
+      requiredLeft += asked - answered;
     }
   }
-
-  let totalRequired = 0;
-  for (const et of entityTypes) {
-    const reqCount = requiredFieldIdsByEntityType.get(et.id)?.size ?? 0;
-    if (reqCount === 0) continue;
-    const observed = observedInstances.get(et.id)?.size;
-    let instanceCount: number;
-    if (observed !== undefined) {
-      instanceCount = observed;
-    } else if (authoritative) {
-      // No instances: honor the template. A required entity keeps a phantom-1
-      // (form stays below 100% until one is added); an optional entity (e.g.
-      // CHARMS prediction models, is_required=false) contributes nothing.
-      instanceCount = et.is_required ? 1 : 0;
-    } else {
-      // Value-key fallback: represent a not-yet-typed singleton.
-      instanceCount = 1;
-    }
-    totalRequired += reqCount * instanceCount;
-  }
-
-  let completedRequired = 0;
-  for (const [key, value] of Object.entries(values)) {
-    // Emptiness via the shared oracle (peels the {value} envelope and honours a
-    // resolved absent_reason marker) — so a marker coordinate counts as filled
-    // and the metric can no longer drift from the finalize gate.
-    if (isValueEmpty(value)) continue;
-    const { instanceId, fieldId } = parseCoordKey(key);
-    const etId = fieldToEntityType.get(fieldId);
-    if (!etId) continue;
-    if (!requiredFieldIdsByEntityType.get(etId)?.has(fieldId)) continue;
-    // The authoritative set scopes the NUMERATOR too: a value belonging to an
-    // instance outside it is another scope's progress, and counting it let a
-    // section read complete while the entry on screen was empty. Only the
-    // value-key fallback counts every key, because there the instance set IS
-    // derived from these same keys — every one of them is in scope by
-    // construction.
-    if (authoritative && !observedInstances.get(etId)?.has(instanceId)) continue;
-    completedRequired += 1;
-  }
-
-  const percentage =
-    totalRequired > 0 ? Math.round((completedRequired / totalRequired) * 100) : 0;
-
   return {
-    completedFields: completedRequired,
-    totalFields: totalRequired,
-    completionPercentage: percentage,
-    isComplete: totalRequired > 0 && completedRequired >= totalRequired,
+    completed,
+    total,
+    percentage: total > 0 ? Math.round((completed / total) * 100) : 0,
+    requiredTotal,
+    requiredLeft,
   };
 }
 
@@ -171,54 +86,28 @@ export interface ProgressValueRow {
   value: unknown;
 }
 
-/**
- * Article/row-level completion % for the list views and dashboard. The single
- * helper both extraction and QA article tables use, so the same article shows
- * the same percentage everywhere. Wraps `computeRequiredFieldProgress` with the
- * list-specific shortcuts:
- *
- * - no instances → 0%;
- * - templates with no required fields (e.g. some QA tools) fall back to
- *   instance-based progress so they don't flatline at 0%.
- *
- * Completion is field-completeness only — there is no per-instance status
- * (the legacy `extraction_instances.status` column was removed in HITL Phase 3).
- *
- * It builds the `coordKey`-keyed value map (unwrapping `{value}`
- * envelopes, treating empty as unfilled) and the true instance set per entity
- * type, so empty `cardinality='many'` instances still count in the denominator.
- */
+/** The percentage of one article in the worklists and the dashboard, from the rows the server sends. */
 export function computeRowProgress(
   instances: ProgressInstanceRow[],
   values: ProgressValueRow[],
   entityTypes: ProgressEntityProjection[],
 ): number {
   if (instances.length === 0) return 0;
+  return computeProgress(valuesByCoord(values), entityTypes, entriesByType(instances)).percentage;
+}
 
-  const hasRequired = entityTypes.some((et) => et.fields.some((f) => f.is_required));
-  if (!hasRequired) {
-    const filled = instances.filter((inst) =>
-      values.some((v) => v.instance_id === inst.id),
-    ).length;
-    return Math.round((filled / instances.length) * 100);
-  }
+/** The raw envelopes by `coordKey`: the shared oracle peels them, so an absent reason is not stripped first. */
+export function valuesByCoord(values: readonly ProgressValueRow[]): Record<string, unknown> {
+  return Object.fromEntries(values.map((v) => [coordKey(v.instance_id, v.field_id), v.value]));
+}
 
-  const valueMap: Record<string, unknown> = {};
-  for (const v of values) {
-    // Store the RAW envelope; computeRequiredFieldProgress peels + tests emptiness
-    // in one place (the shared oracle), so an absent_reason marker is not stripped
-    // before the predicate sees it.
-    valueMap[coordKey(v.instance_id, v.field_id)] = v.value;
+/** The entries of a form by section, as `computeProgress` takes them. */
+export function entriesByType(instances: readonly ProgressInstanceRow[]): Map<string, Set<string>> {
+  const byType = new Map<string, Set<string>>();
+  for (const { id, entity_type_id } of instances) {
+    const set = byType.get(entity_type_id);
+    if (set) set.add(id);
+    else byType.set(entity_type_id, new Set([id]));
   }
-  const instanceIdsByEntityType = new Map<string, Set<string>>();
-  for (const inst of instances) {
-    let set = instanceIdsByEntityType.get(inst.entity_type_id);
-    if (!set) {
-      set = new Set();
-      instanceIdsByEntityType.set(inst.entity_type_id, set);
-    }
-    set.add(inst.id);
-  }
-  return computeRequiredFieldProgress(valueMap, entityTypes, instanceIdsByEntityType)
-    .completionPercentage;
+  return byType;
 }

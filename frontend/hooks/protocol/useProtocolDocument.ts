@@ -7,7 +7,7 @@ import {useAuth} from '@/contexts/AuthContext';
 import {invalidateProtocol} from '@/hooks/protocol/invalidateProtocol';
 import {useFinishedDraft} from '@/hooks/protocol/useProtocolDraft';
 import {openClashKeys} from '@/hooks/protocol/useProtocolFacts';
-import {isNoConnection} from '@/integrations/api/client';
+import {isNoConnection} from '@/lib/error-utils';
 import {t} from '@/lib/copy';
 import {
   fieldLabel,

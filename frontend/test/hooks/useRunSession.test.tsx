@@ -1,9 +1,4 @@
-/**
- * Tests for the ``useExtractionSession`` hook — confirms that opening
- * a Data-Extraction surface POSTs to the unified
- * ``/api/v1/hitl/sessions`` endpoint with ``kind=extraction`` and
- * surfaces the run / template / instance map the form needs.
- */
+/** `useRunSession`: opening the form of an article, the same for extraction and quality assessment. */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
@@ -16,7 +11,7 @@ vi.mock('@/integrations/api', () => ({
 
 import { apiClient } from '@/integrations/api';
 import { ApiError } from '@/integrations/api/client';
-import { useExtractionSession } from '@/hooks/extraction/useExtractionSession';
+import { useRunSession } from '@/hooks/runs/useRunSession';
 import { runsKeys, type RunViewResponse } from '@/hooks/runs/types';
 
 const apiClientMock = apiClient as unknown as ReturnType<typeof vi.fn>;
@@ -85,14 +80,15 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('useExtractionSession', () => {
-  it('POSTs to /api/v1/hitl/sessions with kind=extraction and project_template_id', async () => {
+describe.each(['extraction', 'quality_assessment'] as const)('useRunSession (%s)', (kind) => {
+  it('POSTs to /api/v1/hitl/sessions with the kind and the project template', async () => {
     const { wrapper } = createWrapper();
     apiClientMock.mockResolvedValueOnce(OPEN_RESPONSE);
 
     const { result } = renderHook(
       () =>
-        useExtractionSession({
+        useRunSession({
+          kind,
           projectId: 'proj-1',
           articleId: 'art-1',
           projectTemplateId: 'tpl-1',
@@ -106,7 +102,7 @@ describe('useExtractionSession', () => {
     expect(apiClientMock).toHaveBeenCalledWith('/api/v1/hitl/sessions', {
       method: 'POST',
       body: {
-        kind: 'extraction',
+        kind,
         project_id: 'proj-1',
         article_id: 'art-1',
         project_template_id: 'tpl-1',
@@ -125,7 +121,8 @@ describe('useExtractionSession', () => {
 
     const { result } = renderHook(
       () =>
-        useExtractionSession({
+        useRunSession({
+          kind,
           projectId: 'proj-1',
           articleId: undefined,
           projectTemplateId: 'tpl-1',
@@ -139,30 +136,14 @@ describe('useExtractionSession', () => {
     expect(result.current.session).toBeNull();
   });
 
-  it('respects enabled=false', async () => {
-    const { wrapper } = createWrapper();
-
-    renderHook(
-      () =>
-        useExtractionSession({
-          projectId: 'proj-1',
-          articleId: 'art-1',
-          projectTemplateId: 'tpl-1',
-          enabled: false,
-        }),
-      { wrapper },
-    );
-    await new Promise((r) => setTimeout(r, 0));
-    expect(apiClientMock).not.toHaveBeenCalled();
-  });
-
   it('surfaces error message when the open call fails', async () => {
     const { wrapper } = createWrapper();
     apiClientMock.mockRejectedValueOnce(new Error('boom'));
 
     const { result } = renderHook(
       () =>
-        useExtractionSession({
+        useRunSession({
+          kind,
           projectId: 'proj-1',
           articleId: 'art-1',
           projectTemplateId: 'tpl-1',
@@ -180,7 +161,8 @@ describe('useExtractionSession', () => {
 
     const { result } = renderHook(
       () =>
-        useExtractionSession({
+        useRunSession({
+          kind,
           projectId: 'proj-1',
           articleId: 'art-1',
           projectTemplateId: 'tpl-1',
@@ -215,7 +197,8 @@ describe('useExtractionSession', () => {
 
     const { result, rerender } = renderHook(
       ({ articleId, projectTemplateId }) =>
-        useExtractionSession({
+        useRunSession({
+          kind,
           projectId: 'proj-1',
           articleId,
           projectTemplateId,
@@ -243,55 +226,23 @@ describe('useExtractionSession', () => {
     expect(result.current.session?.projectTemplateId).toBe('tpl-B');
   });
 
-  it('seeds the TanStack Query run-detail cache when run_view is present', async () => {
+  it('opened again, it replaces the run view read the first time', async () => {
     const { wrapper, queryClient } = createWrapper();
-    apiClientMock.mockResolvedValueOnce({
-      ...OPEN_RESPONSE,
-      run_view: RUN_VIEW_FIXTURE,
-    });
-
+    queryClient.setQueryData(runsKeys.detail('run-1'), { ...RUN_VIEW_FIXTURE, reviewer_count: 1 });
+    apiClientMock.mockResolvedValueOnce({ ...OPEN_RESPONSE, run_view: RUN_VIEW_FIXTURE });
     const { result } = renderHook(
-      () =>
-        useExtractionSession({
-          projectId: 'proj-1',
-          articleId: 'art-1',
-          projectTemplateId: 'tpl-1',
-        }),
-      { wrapper },
-    );
-
+      () => useRunSession({ kind, projectId: 'proj-1', articleId: 'art-1', projectTemplateId: 'tpl-1' }), { wrapper });
     await waitFor(() => expect(result.current.session).not.toBeNull());
-
-    // The hook should have pre-seeded the run-detail cache entry so that
-    // useRun can serve it without a network GET on first paint.
-    expect(queryClient.getQueryData(runsKeys.detail('run-1'))).toEqual(
-      RUN_VIEW_FIXTURE,
-    );
+    expect(queryClient.getQueryData(runsKeys.detail('run-1'))).toEqual(RUN_VIEW_FIXTURE);
   });
 
-  it('does NOT seed the cache when run_view is null (QA-style response)', async () => {
-    const { wrapper, queryClient } = createWrapper();
-    apiClientMock.mockResolvedValueOnce({
-      ...OPEN_RESPONSE,
-      run_view: null,
-    });
-
+  it('opens a global template that the project has no copy of yet', async () => {
+    apiClientMock.mockResolvedValueOnce(OPEN_RESPONSE);
     const { result } = renderHook(
-      () =>
-        useExtractionSession({
-          projectId: 'proj-1',
-          articleId: 'art-1',
-          projectTemplateId: 'tpl-1',
-        }),
-      { wrapper },
-    );
-
+      () => useRunSession({ kind, projectId: 'proj-1', articleId: 'art-1', globalTemplateId: 'glob' }), { wrapper: createWrapper().wrapper });
     await waitFor(() => expect(result.current.session).not.toBeNull());
-
-    // session should still be set (runId present)
-    expect(result.current.session?.runId).toBe('run-1');
-    // but no cache entry should have been written
-    expect(queryClient.getQueryData(runsKeys.detail('run-1'))).toBeUndefined();
+    expect(apiClientMock).toHaveBeenCalledWith('/api/v1/hitl/sessions', expect.objectContaining({
+      body: { kind, project_id: 'proj-1', article_id: 'art-1', global_template_id: 'glob' } }));
   });
 
   it('drops the previous article\'s session the moment articleId changes', () => {
@@ -306,7 +257,8 @@ describe('useExtractionSession', () => {
 
     const { result, rerender } = renderHook(
       ({ articleId }: { articleId: string }) =>
-        useExtractionSession({
+        useRunSession({
+          kind,
           projectId: 'proj-1',
           articleId,
           projectTemplateId: 'tpl-1',
@@ -324,7 +276,7 @@ describe('useExtractionSession', () => {
 
   it('tells an article nobody has started, and one removed as a duplicate, apart from a failed open', async () => {
     const open = () => renderHook(
-      () => useExtractionSession({projectId: 'proj-1', articleId: 'art-1', projectTemplateId: 'tpl-1'}),
+      () => useRunSession({kind, projectId: 'proj-1', articleId: 'art-1', projectTemplateId: 'tpl-1'}),
       {wrapper: createWrapper().wrapper},
     );
     apiClientMock.mockRejectedValue(new ApiError('RUN_NOT_STARTED', 'Nobody has started.', 404));

@@ -28,7 +28,7 @@ import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip';
 import {t} from '@/lib/copy';
 import {cn} from '@/lib/utils';
 
-import {ringClass, rovingTabIndex, type CellFocus} from './gridCellFocus';
+import {ACTIONS_CELL, AI_CELL, ringClass, rovingTabIndex, type CellFocus} from './gridCellFocus';
 import {TextCellEditor} from './TemplateGridCellEditors';
 import {
   FIELD_TYPE_OPTIONS,
@@ -394,7 +394,7 @@ export function FieldRow({
       </td>
       <td
         role="gridcell"
-        className={cn('w-[28px] px-0.5', ringClass(focus, rowId, ['sparkle']))}
+        className={cn(AI_CELL, ringClass(focus, rowId, ['sparkle']))}
       >
         <IconButton
           size="icon-xs"
@@ -413,7 +413,7 @@ export function FieldRow({
       </td>
       <td
         role="gridcell"
-        className={cn('w-[34px] px-1 text-right', ringClass(focus, rowId, ['actions']))}
+        className={cn(ACTIONS_CELL, ringClass(focus, rowId, ['actions']))}
       >
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -427,7 +427,7 @@ export function FieldRow({
               data-cell-row={rowId}
               data-cell-cols="actions"
               tabIndex={rovingTabIndex(focus, rowId, ['actions'])}
-              className="opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100 data-[state=open]:opacity-100"
+              className="opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
               icon={<MoreHorizontal aria-hidden />}
             />
           </DropdownMenuTrigger>

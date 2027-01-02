@@ -92,7 +92,7 @@ function backend() {
   };
   const undoable = (phase: ScreeningPhase) => {
     const id = state.order[phase].at(-1);
-    return id === undefined ? null : {assignment_id: id, decision_id: state.answers.get(id)!.id};
+    return id === undefined ? null : {assignment_id: id, decision_id: state.answers.get(id)!.id, leaves_included: false};
   };
   const store = (id: string, body: {decision: Mine['decision']; exclusion_reason?: string; rationale?: string}) => {
     state.stored.push([id, body.decision, body.exclusion_reason].filter(Boolean).join(' '));

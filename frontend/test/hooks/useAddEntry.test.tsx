@@ -11,23 +11,12 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 // The CI vitest job runs with NO VITE_ env. `@/integrations/api/client`
 // imports the supabase client at module load, which calls `createClient('')`
-// and throws `supabaseUrl is required` — so `importActual` below cannot load
-// it unmocked. This is the repo's convention (see useModelManagement.test).
+// and throws `supabaseUrl is required`. This is the repo's convention (see useModelManagement.test).
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: null}})}},
 }));
 
-// Mocks define their fakes INLINE and are imported back below. A factory
-// that closes over a top-level `const` is hoisted above that declaration,
-// which vitest rejects — it passed locally and failed in CI.
-// `importActual` keeps the REAL `ApiError`, so `instanceof` in the hook
-// tests the class the hook actually sees rather than a hand-mirrored copy.
-vi.mock('@/integrations/api/client', async () => {
-  const actual = await vi.importActual<typeof import('@/integrations/api/client')>(
-    '@/integrations/api/client',
-  );
-  return {...actual, createEntry: vi.fn()};
-});
+vi.mock('@/integrations/api/entries', () => ({createEntry: vi.fn()}));
 
 vi.mock('sonner', () => ({
   toast: {error: vi.fn(), success: vi.fn()},
@@ -35,7 +24,8 @@ vi.mock('sonner', () => ({
 
 import {toast} from 'sonner';
 
-import {ApiError, createEntry as createEntryImport} from '@/integrations/api/client';
+import {ApiError} from '@/integrations/api/client';
+import {createEntry as createEntryImport} from '@/integrations/api/entries';
 import {useAddEntry} from '@/hooks/extraction/useAddEntry';
 import type {ExtractionEntityTypeWithFields, ExtractionInstance} from '@/types/extraction';
 

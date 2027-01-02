@@ -107,7 +107,9 @@ async def test_the_invariants_hold(db_session: AsyncSession) -> None:
     await _select(db, project, [out_selected, kept_selected, waiting])
     counts = await _prisma(db, project)
     assert counts["externally_selected"] == 2  # the AI's exclusion gives way, its include counts
-    assert sum(g["count"] for g in counts["externally_selected_groups"]) == 2
+    # Nobody has read one in full, so all three are in the review by their selection alone.
+    assert counts["selected_outside"] == 3
+    assert sum(g["count"] for g in counts["selected_outside_groups"]) == 3
     assert (counts["screened"], counts["not_yet_screened"], counts["other_removed"]) == (3, 1, 0)
     assert (counts["excluded_by_automation"], counts["kept_by_automation"]) == (1, 2)
 

@@ -4,6 +4,7 @@
  */
 import {t} from '@/lib/copy';
 import type {ProtocolTextsCopyKey} from '@/lib/copy/protocolTexts';
+import {firstBlank} from '@/lib/protocol/blanks';
 import {readValue, type Edits, type ProtocolDocument, type ProtocolFieldKey, type ProtocolRead} from '@/lib/protocol/fields';
 import {isUnconfirmed} from '@/lib/protocol/frames';
 import {PROTOCOL_RULES} from '@/lib/protocol/rules';
@@ -150,10 +151,10 @@ function after(before: string, text: string): string {
 /** The first blank of the text just put at the end of `value`, else the end; counted as a textarea counts. */
 function blankIn(value: string, text: string): [number, number] {
   const shown = value.replace(/\r\n?/g, '\n');
-  const blank = /\[[^\]]+\]/.exec(text);
+  const blank = firstBlank(text);
   if (!blank) return [shown.length, shown.length];
-  const start = shown.length - text.length + blank.index;
-  return [start, start + blank[0].length];
+  const start = shown.length - text.length;
+  return [start + blank[0], start + blank[1]];
 }
 
 export function insertion(field: StartingField, option: StartingText, values: ProtocolDocument): Insertion {

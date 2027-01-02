@@ -112,8 +112,10 @@ describe("QualityAssessmentFullScreen — worklist navigation", () => {
     );
   });
 
-  it("Finish assessment on the LAST article falls back to the quality tab", async () => {
-    // "a2" is last in WORKLIST_ARTICLES — there is no next article to open.
+  it("Finish assessment with nothing left falls back to the quality tab", async () => {
+    vi.mocked(apiClient).mockImplementation(async (url: string) => url.includes("/article-progress")
+      ? { articles: ["a1", "a2"].map((article_id) => ({ article_id, stage: "extract", finished_by_caller: true, ready_to_compare: null, others: null, instances: [], values: [] })) }
+      : answerByDefault(url));
     renderQaPage("/projects/p1/articles/a2/quality-assessment/tpl-1");
     const button = await screen.findByRole("button", { name: /finish assessment/i });
     await waitFor(() => expect(button).not.toHaveAttribute("disabled"));

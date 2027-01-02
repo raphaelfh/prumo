@@ -523,6 +523,8 @@ export interface paths {
          *
          *     A member who can only read gets what is there and creates nothing: 200 with
          *     the run that stands, or 404 ``RUN_NOT_STARTED`` while nobody has started.
+         *
+         *     An article that is not in the project answers 404 ``ARTICLE_NOT_IN_PROJECT``.
          */
         post: operations["open_hitl_session_api_v1_hitl_sessions_post"];
         delete?: never;
@@ -7221,6 +7223,11 @@ export interface components {
              */
             others: ("none" | "left" | "team") | null;
             /**
+             * Published Unanswered
+             * @description Required questions that a published quality assessment has no answer for; 0 while it is not published, and for extraction, which is not published with one.
+             */
+            published_unanswered?: number;
+            /**
              * Ready To Compare
              * @description Everybody this article waits for has finished, and consensus has not started. Told only to whoever may start it; null for everybody else.
              */
@@ -7594,6 +7601,11 @@ export interface components {
             mode: string;
             /** Rationale */
             rationale?: string | null;
+            /**
+             * Seen Consensus Id
+             * @description The consensus decision the client showed for this question, null when it showed none. Another one made since is not overridden: 409 (CONSENSUS_SETTLED_MEANWHILE). Left out, nothing is checked.
+             */
+            seen_consensus_id?: string | null;
             /** Selected Decision Id */
             selected_decision_id?: string | null;
             /** Value */
@@ -7664,6 +7676,11 @@ export interface components {
             description?: string | null;
             /** Name */
             name: string;
+            /**
+             * Request Id
+             * @description The client's name for this create. Sent again with the same one, after an answer that was lost, it returns what the first request made.
+             */
+            request_id?: string | null;
         };
         /** CreateRunRequest */
         CreateRunRequest: {
@@ -7797,6 +7814,12 @@ export interface components {
          */
         DuplicateAnswerCreate: {
             /**
+             * Chosen
+             * @description All the records of the group when a person chose them, as they were read; empty for a group that the check found.
+             * @default []
+             */
+            chosen: string[];
+            /**
              * Confirmed
              * @description Exactly the records that `DUPLICATE_CONFIRM_NEEDED` named.
              * @default []
@@ -7829,7 +7852,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "DUPLICATE_GROUP_CHANGED" | "DUPLICATE_CONFIRM_NEEDED";
+            code: "DUPLICATE_GROUP_CHANGED" | "DUPLICATE_CONFIRM_NEEDED" | "ARTICLE_REMOVED_DUPLICATE";
             /** @description Of `DUPLICATE_CONFIRM_NEEDED` only. */
             details?: components["schemas"]["DuplicateConfirmNeeded"] | null;
             /** Message */
@@ -7924,7 +7947,7 @@ export interface components {
         };
         /**
          * DuplicateCopyRead
-         * @description One record of a group. ``work`` says that an answer exists, never what it says.
+         * @description One record of a group.
          */
         DuplicateCopyRead: {
             /** Abstract */
@@ -7938,7 +7961,7 @@ export interface components {
             authors: string[];
             /**
              * Direct
-             * @description It matches the kept copy itself; true of the kept one.
+             * @description It matches the kept copy itself, or a person chose to compare the two; true of the kept one.
              */
             direct: boolean;
             /** Doi */
@@ -7958,7 +7981,7 @@ export interface components {
             journal_title: string | null;
             /**
              * Match Label
-             * @description Of a direct copy: the MatchLabel of its pair with the kept one. A page must take one it does not know.
+             * @description Of a direct copy: the MatchLabel of its pair with the kept one, none when only a person paired them. A page must take one it does not know.
              */
             match_label: string | null;
             /** Pmid */
@@ -7975,7 +7998,7 @@ export interface components {
             told_apart: components["schemas"]["DuplicateToldApartRead"] | null;
             /**
              * Work
-             * @description The most advanced work on the record.
+             * @description The most advanced work on the record: that it exists, never what it says. Of records a person chose to compare, a screening answer is told only where the record has an outcome in that step or the caller answered it.
              */
             work: ("extraction" | "full_text" | "title_abstract") | null;
         };
@@ -8245,6 +8268,11 @@ export interface components {
              * Format: uuid
              */
             projectId: string;
+            /**
+             * Requestid
+             * @description The client's name for this create. Sent again with the same one, after an answer that was lost, it returns what the first request made.
+             */
+            requestId?: string | null;
             /**
              * Templateid
              * Format: uuid
@@ -9105,6 +9133,11 @@ export interface components {
              * @enum {string}
              */
             kind: "extraction" | "quality_assessment";
+            /**
+             * Made For
+             * @description The types of review a quality tool is made for; empty for a form. Another type may use it too.
+             */
+            made_for?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping")[];
             /** Name */
             name: string;
             /** Version */
@@ -10459,6 +10492,11 @@ export interface components {
              */
             differed: number;
             /**
+             * Incomplete
+             * @description Of `published`, the quality assessments in which a required question has no answer. Always 0 for extraction, which is not published with one.
+             */
+            incomplete?: number;
+            /**
              * Kind
              * @enum {string}
              */
@@ -10504,7 +10542,7 @@ export interface components {
             forms: components["schemas"]["MethodsForm"][];
             /**
              * In Review
-             * @description Included reports and those selected outside prumo; every record while screening is not set up.
+             * @description Included reports and those selected outside prumo; every record while screening is not set up. `counts.selected_outside` of them only the selection brought.
              */
             in_review: number;
         };
@@ -10540,7 +10578,7 @@ export interface components {
             settled_by_other: number;
             /**
              * Settled By Pair
-             * @description Records with differing answers, settled by one of the people who gave them.
+             * @description Records with differing answers, settled by one of the people who gave them, alone.
              */
             settled_by_pair: number;
             /**
@@ -11046,6 +11084,11 @@ export interface components {
              */
             question_written?: boolean;
             /**
+             * Review Type
+             * @description Null until somebody chose one.
+             */
+            review_type?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping") | null;
+            /**
              * To Register
              * @description Fields needed only to register the review and still short.
              */
@@ -11053,6 +11096,11 @@ export interface components {
         };
         /** OverviewReferences */
         OverviewReferences: {
+            /**
+             * Checking Duplicates
+             * @description A duplicate check is on its way, so the figures may still change and nobody is sent to screening yet.
+             */
+            checking_duplicates?: boolean;
             /**
              * Duplicate Groups
              * @description Groups of possible copies that wait for an answer; null for who may not answer them.
@@ -11091,10 +11139,25 @@ export interface components {
             /** Active Templates */
             active_templates: number;
             /**
+             * External In Scope
+             * @description Reports selected outside prumo that screening did not include: counted here, never in `in_scope`.
+             */
+            external_in_scope?: number;
+            /**
+             * External Published
+             * @description Of `external_in_scope`, those published.
+             */
+            external_published?: number;
+            /**
              * In Scope
              * @description Included reports (the Included reports scope).
              */
             in_scope: number;
+            /**
+             * Incomplete
+             * @description Of `published` and `external_published`, the quality assessments in which a required question has no answer. Always 0 for extraction, which is not published with one.
+             */
+            incomplete?: number;
             /**
              * Published
              * @description Included reports with a finalized run on an active template.
@@ -11537,11 +11600,14 @@ export interface components {
             excluded_without_reason: number;
             /**
              * Externally Selected
-             * @description Active selections of live reports with no title/abstract answer or ruling, and not kept by the AI alone; counted here, not in other_removed or not_yet_screened.
+             * @description Active selections of live reports with no title/abstract answer or ruling, and not kept by the AI alone: their part of identified_total, not in other_removed or not_yet_screened. What the review has from outside is `selected_outside`.
              */
             externally_selected: number;
-            /** Externally Selected Groups */
-            externally_selected_groups: components["schemas"]["PrismaExternalGroup"][];
+            /**
+             * Externally Selected Groups
+             * @description Retired; always empty.
+             */
+            externally_selected_groups?: components["schemas"]["PrismaExternalGroup"][];
             /** Full Text In Progress */
             full_text_in_progress: boolean | null;
             /** Identified */
@@ -11591,6 +11657,16 @@ export interface components {
              * @default true
              */
             screening_began: boolean;
+            /**
+             * Selected Outside
+             * @description Reports in the review only because they were selected outside prumo: not excluded, and not included by screening, whatever was answered so far.
+             */
+            selected_outside?: number;
+            /**
+             * Selected Outside Groups
+             * @description The reports of `selected_outside`.
+             */
+            selected_outside_groups?: components["schemas"]["PrismaExternalGroup"][];
             /** Sought For Retrieval */
             sought_for_retrieval: number;
             /**
@@ -11909,6 +11985,11 @@ export interface components {
             next_action: components["schemas"]["OverviewNextAction"] | null;
             protocol: components["schemas"]["OverviewProtocol"];
             quality: components["schemas"]["OverviewStage"];
+            /**
+             * Quality Tool Fits
+             * @description Whether prumo offers a quality tool made for the type of review; null until somebody chose a type. Without one, no quality tool is asked for.
+             */
+            quality_tool_fits?: boolean | null;
             references: components["schemas"]["OverviewReferences"];
             screening: components["schemas"]["OverviewScreening"];
         };
@@ -13080,17 +13161,20 @@ export interface components {
         };
         /**
          * ProtocolNeed
-         * @description One field the protocol needs, and whether it still falls short.
+         * @description One field the protocol needs, or one with a blank to fill, and whether it falls short.
          */
         ProtocolNeed: {
             /** Key */
             key: string;
             /**
              * Minimum
-             * @description Non-blank items the field needs: 1 for a text.
+             * @description Non-blank items the field needs: 1 for a text, 0 for a field that is listed only because a starting text in it still has a [blank].
              */
             minimum: number;
-            /** Missing */
+            /**
+             * Missing
+             * @description Too few items, or a [blank] of a starting text is still in the field.
+             */
             missing: boolean;
             /**
              * Section
@@ -14701,6 +14785,24 @@ export interface components {
             updated_at: string;
         };
         /**
+         * RunViewRemovedDuplicate
+         * @description The article was removed as a duplicate: the review goes on in the article that stays.
+         *
+         *     `takes_answers` is false when nobody had worked on it: every write is then refused with 409
+         *     `ARTICLE_REMOVED_DUPLICATE`.
+         */
+        RunViewRemovedDuplicate: {
+            /**
+             * Kept Article Id
+             * Format: uuid
+             */
+            kept_article_id: string;
+            /** Kept Title */
+            kept_title: string | null;
+            /** Takes Answers */
+            takes_answers: boolean;
+        };
+        /**
          * RunViewResponse
          * @description ``RunDetailResponse`` (run + blind-filtered workflow rows) plus the three
          *     pieces the run-open form needs server-side: the frozen entity_types tree,
@@ -14708,12 +14810,6 @@ export interface components {
          *     (article_id, template_id) scope.
          */
         RunViewResponse: {
-            /**
-             * Article Removed
-             * @description The article was removed as a duplicate before anybody worked on it: every write is refused with 409 `ARTICLE_REMOVED_DUPLICATE`.
-             * @default false
-             */
-            article_removed: boolean;
             /** Consensus Decisions */
             consensus_decisions: components["schemas"]["ConsensusDecisionResponse"][];
             /** Current Values */
@@ -14752,6 +14848,7 @@ export interface components {
              * @default 0
              */
             ready_count: number;
+            removed_duplicate?: components["schemas"]["RunViewRemovedDuplicate"] | null;
             /** Review Question */
             review_question?: string | null;
             /**
@@ -15998,6 +16095,12 @@ export interface components {
             doi: string | null;
             /** First Author */
             first_author: string | null;
+            /**
+             * Form Answers
+             * @description The caller can take this included article out by an answer or a ruling now, and data extraction or quality assessment holds answers of it: that they exist, never whose or what. Always false to anybody else. A value that only the AI proposed is no answer.
+             * @default false
+             */
+            form_answers: boolean;
             /** Has Pdf */
             has_pdf: boolean;
             /**
@@ -16152,6 +16255,11 @@ export interface components {
              * Format: uuid
              */
             decision_id: string;
+            /**
+             * Leaves Included
+             * @description Taking this answer back takes the article out of the included ones, and data extraction or quality assessment holds answers of it, which are kept.
+             */
+            leaves_included: boolean;
         };
         /**
          * SearchAiUse
@@ -16258,6 +16366,11 @@ export interface components {
             last_import: string;
             /** Refused */
             refused: number;
+            /**
+             * Repeated
+             * @description Of `imported`, further copies of a record of the same file: counted there, and only once among the records identified.
+             */
+            repeated?: number;
         };
         /**
          * SearchImportRead
@@ -16493,6 +16606,11 @@ export interface components {
             /** @description Only for a search run on ClinicalTrials.gov. */
             register_run: components["schemas"]["RegisterRunRead"] | null;
             /**
+             * Repeated
+             * @description Of `imported`, further copies of a record of the same file: counted there, and only once among the records identified.
+             */
+            repeated?: number;
+            /**
              * Searched On
              * Format: date
              */
@@ -16604,6 +16722,11 @@ export interface components {
             refused: number;
             /** @description Only for a search run on ClinicalTrials.gov. */
             register_run: components["schemas"]["RegisterRunRead"] | null;
+            /**
+             * Repeated
+             * @description Of `imported`, further copies of a record of the same file: counted there, and only once among the records identified.
+             */
+            repeated?: number;
             /** Reported Count */
             reported_count: number | null;
             /**
@@ -16782,6 +16905,11 @@ export interface components {
             name: string;
             /** Parent Entity Type Id */
             parent_entity_type_id?: string | null;
+            /**
+             * Request Id
+             * @description The client's name for this create. Sent again with the same one, after an answer that was lost, it returns what the first request made.
+             */
+            request_id?: string | null;
         };
         /**
          * SectionDeleteResponse
@@ -17809,6 +17937,11 @@ export interface components {
             other_label?: string | null;
             /** Other Placeholder */
             other_placeholder?: string | null;
+            /**
+             * Request Id
+             * @description The client's name for this create. Sent again with the same one, after an answer that was lost, it returns what the first request made.
+             */
+            request_id?: string | null;
             /**
              * Sort Order
              * @default 0
@@ -20716,7 +20849,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description DUPLICATE_GROUP_CHANGED: the group is not the one that was shown. DUPLICATE_CONFIRM_NEEDED: `details` names the records that hold data */
+            /** @description DUPLICATE_GROUP_CHANGED: the group is not the one that was shown. DUPLICATE_CONFIRM_NEEDED: `details` names the records that hold data. ARTICLE_REMOVED_DUPLICATE: a record of `chosen` is removed already */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20819,6 +20952,8 @@ export interface operations {
                 limit?: number;
                 /** @description Start at the group that holds this record, or at the first one. */
                 article?: string | null;
+                /** @description Records to compare as one group instead, whether or not a check paired them. */
+                chosen?: string[] | null;
             };
             header?: never;
             path: {
@@ -20839,6 +20974,20 @@ export interface operations {
             };
             /** @description Only project managers review duplicates */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A record of `chosen` is not in this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ARTICLE_REMOVED_DUPLICATE: a record of `chosen` is removed already */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
