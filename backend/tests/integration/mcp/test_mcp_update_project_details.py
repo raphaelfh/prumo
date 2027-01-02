@@ -649,8 +649,13 @@ async def test_a_write_of_the_queries_replaces_the_whole_map(
     assert (await write({"database_queries": {}}))["database_queries"] == {}
 
 
+@pytest.mark.parametrize(
+    ("entry", "place"),
+    [({"query": "zztext", "x": 1}, "x"), ({"query": "zztext\x00"}, "query")],
+    ids=["unknown-key", "nul"],
+)
 async def test_refused_queries_are_one_invalid_argument(
-    mcp_client, pat_primary_rw, db_session: AsyncSession
+    mcp_client, pat_primary_rw, db_session: AsyncSession, entry: dict[str, object], place: str
 ):
     expected = (await _current(db_session, "protocol_metadata"))["protocol_metadata"]
     result = await call_tool(
@@ -659,13 +664,12 @@ async def test_refused_queries_are_one_invalid_argument(
         "update_project_details",
         {
             "project_id": str(P),
-            "fields": {
-                "protocol_metadata": {"database_queries": {"Embase": {"query": "zztext", "x": 1}}}
-            },
+            "fields": {"protocol_metadata": {"database_queries": {"Embase": entry}}},
             "expected": {"protocol_metadata": expected},
         },
     )
     error = error_payload(result)
     assert error["code"] == "INVALID_ARGUMENT"
-    assert error["field"] == "protocol_metadata.database_queries.Embase.x"
+    assert error["field"].endswith(f"protocol_metadata.database_queries.Embase.{place}")
+    assert "Embase" not in error["message"]
     assert "zztext" not in str(error)

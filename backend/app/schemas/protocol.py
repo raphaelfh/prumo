@@ -22,8 +22,7 @@ from pydantic import (
 from pydantic import ValidationError as PydanticValidationError
 from pydantic_core import InitErrorDetails
 
-from app.core.redaction import schema_names
-from app.schemas.common import refuse_nul
+from app.core.redaction import masked_place, schema_names
 from app.schemas.project_ai_context import EligibilityCriteriaRead, PicotsSlots, StudyDesignRead
 from app.schemas.project_details import ReviewTypeValue
 from app.schemas.project_protocol import (
@@ -235,7 +234,12 @@ class ProtocolSave(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _no_nul(cls, data: Any) -> Any:
-        return refuse_nul(data)
+        # Not ``refuse_nul``: its words would repeat a key the caller made up.
+        if (found := nul_path(data)) is not None:
+            declared = schema_names(cls.model_json_schema())
+            where = ".".join(map(str, masked_place(found, declared)))
+            raise ValueError(f"Strings must not contain the NUL character (U+0000): {where}")
+        return data
 
     @model_validator(mode="after")
     def _keep_once(self) -> ProtocolSave:
@@ -261,14 +265,6 @@ class ProtocolSearchSave(ProtocolSave):
         "after it. Null: refuse it (STRATEGY_TEXT_TYPED).",
     )
 
-    @model_validator(mode="before")
-    @classmethod
-    def _no_nul(cls, data: Any) -> Any:
-        # Replaces the inherited one, whose message names the place: a key the caller made up.
-        if nul_path(data) is not None:
-            raise ValueError("Strings must not contain the NUL character (U+0000)")
-        return data
-
     @model_validator(mode="wrap")
     @classmethod
     def _repeats_no_key(cls, data: Any, handler: ModelWrapValidatorHandler[Self]) -> Self:
@@ -282,10 +278,7 @@ class ProtocolSearchSave(ProtocolSave):
                 [
                     InitErrorDetails(
                         type=error["type"],
-                        loc=tuple(
-                            part if isinstance(part, int) or part in declared else "*"
-                            for part in error["loc"]
-                        ),
+                        loc=masked_place(error["loc"], declared),
                         input=None,
                         ctx=error.get("ctx", {}),
                     )

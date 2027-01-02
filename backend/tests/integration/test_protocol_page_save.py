@@ -500,7 +500,7 @@ async def test_an_unknown_base_never_overwrites(db_session: AsyncSession) -> Non
             "fields.picots.population.inclusion.1",
         ),
         ({"review_title": "fine"}, "a\x00b", None, "note"),
-        ({"bad\x00key": "x"}, None, None, "fields.bad\\u0000key"),
+        ({"bad\x00key": "x"}, None, None, "fields.*"),
         (
             {"review_title": "fine"},
             None,
@@ -759,6 +759,8 @@ async def test_two_edits_of_the_queries_clash_as_one_value(db_session: AsyncSess
 @pytest.mark.parametrize(
     ("value", "place"),
     [
+        ({"zzname": {"query": "zztext\x00"}}, None),
+        ({"zzname\x00": {"query": "zztext"}}, None),
         ({f"zzname{i}": {"query": "zztext"} for i in range(21)}, []),
         ({"": {"query": "zztext"}}, ["", "[key]"]),
         ({"zzname".ljust(121, "x"): {"query": "zztext"}}, ["zzname".ljust(121, "x"), "[key]"]),
@@ -769,11 +771,21 @@ async def test_two_edits_of_the_queries_clash_as_one_value(db_session: AsyncSess
         ({"zzname": {"query": "zztext", "later": "zztext"}}, ["zzname", "later"]),
         ({f"zzname{i}": {"query": "zztext".ljust(40_001)} for i in range(5)}, []),
     ],
-    ids=["entries", "no-name", "long-name", "no-text", "long-text", "base", "state"]
+    ids=[
+        "nul-text",
+        "nul-name",
+        "entries",
+        "no-name",
+        "long-name",
+        "no-text",
+        "long-text",
+        "base",
+        "state",
+    ]
     + ["unknown-key", "all-together"],
 )
 async def test_refused_queries_are_told_by_their_place_alone(
-    value: dict[str, Any], place: list[str], db_session: AsyncSession
+    value: dict[str, Any], place: list[str] | None, db_session: AsyncSession
 ) -> None:
     pid = await make_project(db_session)
 
@@ -782,6 +794,9 @@ async def test_refused_queries_are_told_by_their_place_alone(
     assert response.status_code == 422, response.text
     assert "zztext" not in response.text
     (error,) = response.json()["error"]["details"]["errors"]
-    assert error["loc"] == ["body", "fields", "protocol_metadata", "database_queries", *place]
+    queries = ["fields", "protocol_metadata", "database_queries"]
+    # A NUL is refused before any field is read: the place is in its words, without the name.
+    assert error["loc"] == ["body", *([] if place is None else [*queries, *place])]
+    assert place is not None or f"{'.'.join(queries)}.*" in error["msg"]
     assert "zz" not in error["msg"]
     assert await versions_of(db_session, pid) == []
