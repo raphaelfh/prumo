@@ -6,7 +6,8 @@ vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
 
 import {TooltipProvider} from '@/components/ui/tooltip';
 
-import {TemplateGrid, type TemplateSectionActions} from './TemplateGrid';
+import {TemplateGrid} from './TemplateGrid';
+import type {GridSectionActions} from './TemplateGridSectionHeaderRow';
 import {buildTemplateTree} from './templateTree';
 
 const tree = buildTemplateTree(
@@ -40,7 +41,7 @@ const tree = buildTemplateTree(
 function renderGrid(over: Partial<Parameters<typeof TemplateGrid>[0]> = {}) {
   // Task 6: the row owns the rename draft — the parent only gets the
   // single commit (plus delete).
-  const sectionActions: TemplateSectionActions = {
+  const sectionActions: GridSectionActions = {
     onCommitRename: vi.fn(),
     onDelete: vi.fn(),
     onAddPerGroupSection: vi.fn(),
@@ -736,7 +737,7 @@ describe('TemplateGrid section rename (B-5 Task 6)', () => {
     await userEvent.type(renameEditor(), 'Data Sources');
     await userEvent.keyboard('{Enter}');
     expect(sectionActions.onCommitRename).toHaveBeenCalledTimes(1);
-    expect(sectionActions.onCommitRename).toHaveBeenCalledWith('sec', 'Data Sources');
+    expect(sectionActions.onCommitRename).toHaveBeenCalledWith(expect.objectContaining({id: 'sec'}), 'Data Sources');
     // The editor unmounts while focused (no blur-commit can double-fire)
     // and focus lands back on the section label control.
     expect(queryRenameEditor()).toBeNull();
@@ -766,7 +767,7 @@ describe('TemplateGrid section rename (B-5 Task 6)', () => {
     await userEvent.type(renameEditor(), 'Data Sources');
     await userEvent.tab();
     expect(sectionActions.onCommitRename).toHaveBeenCalledTimes(1);
-    expect(sectionActions.onCommitRename).toHaveBeenCalledWith('sec', 'Data Sources');
+    expect(sectionActions.onCommitRename).toHaveBeenCalledWith(expect.objectContaining({id: 'sec'}), 'Data Sources');
     expect(queryRenameEditor()).toBeNull();
   });
 

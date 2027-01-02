@@ -11,7 +11,6 @@ import { useState } from "react";
 import {
   createSection,
   deleteSection,
-  updateEntityTypeLabel,
 } from "@/services/templateService";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -36,7 +35,6 @@ import type { GridField } from "@/components/extraction/template-config/template
 import type { ExtractionFieldInsert } from "@/types/extraction";
 import {
   withNewFields,
-  withSectionChange,
 } from "@/lib/extraction/structureRows";
 import { toast } from "sonner";
 import { t } from "@/lib/copy";
@@ -46,7 +44,7 @@ import type { AddSectionMode } from "./dialogs/AddSectionDialog";
 import { useDeleteTemplateField } from "@/hooks/extraction/useDeleteTemplateField";
 import { useTemplateEntityTypes } from "@/hooks/extraction/useTemplateEntityTypes";
 import { useTemplateConfigCaches } from "@/hooks/extraction/useTemplateRepublish";
-import { useFieldSaveList } from "@/stores/templateSaves";
+import { forgetSavesOf, useFieldSaveList } from "@/stores/templateSaves";
 import { insertField } from "@/services/extractionFieldService";
 import {
   captureSection,
@@ -221,7 +219,15 @@ export function TemplateConfigEditor({
       snapshot,
       label,
     ).apply();
-    if (undoStep) history.push(undoStep);
+    if (!undoStep) return;
+    // An edit that waits under it has nothing left to be saved to.
+    const sectionIds = new Set(snapshot.sections.map(({ id }) => id));
+    const gone = entityTypes.filter(({ id }) => sectionIds.has(id));
+    forgetSavesOf(
+      templateId,
+      new Set([...sectionIds, ...gone.flatMap(({ fields }) => fields.map(({ id }) => id))]),
+    );
+    history.push(undoStep);
   };
 
   /** Delete a field. B-9d removed the confirmation modal — the Publish ☑
@@ -238,28 +244,6 @@ export function TemplateConfigEditor({
         { onSuccess: () => resolve(true), onError: () => resolve(false) },
       );
     });
-
-  // Task 6: the grid row owns the rename draft — only the WRITE lives
-  // here (service call + cache refresh; the grid guarantees one commit
-  // per rename, with a changed, non-empty, trimmed label).
-  const handleSaveEdit = async (entityTypeId: string, label: string) => {
-    const result = await updateEntityTypeLabel(
-      projectId,
-      templateId,
-      entityTypeId,
-      label,
-    );
-    if (!result.ok) {
-      console.error("Error updating label:", result.error);
-      toast.error(`${t("common", "error")}: ${result.error.message}`);
-      return;
-    }
-    toast.success(t("extraction", "labelUpdatedSuccess"));
-    await confirmStructure((rows) =>
-      withSectionChange(rows, entityTypeId, { label }),
-    );
-    await invalidateStructure();
-  };
 
   const handleSectionAdded = () => {
     setAddSectionMode(null);
@@ -447,8 +431,6 @@ export function TemplateConfigEditor({
             templateId={templateId}
             diffSheetOpen={diffSheetOpen}
             sectionActions={{
-              onCommitRename: (sectionId, label) =>
-                void handleSaveEdit(sectionId, label),
               onDelete: (section) =>
                 void deleteSectionNow(section.id, section.label),
               onAddPerGroupSection: (group) =>

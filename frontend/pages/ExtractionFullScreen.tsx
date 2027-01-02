@@ -301,11 +301,8 @@ export default function ExtractionFullScreen() {
   const updateIdentity = useUpdateInstanceIdentity(activeRunId);
   const [modelToRename, setModelToRename] = useState<string | null>(null);
   const handleRenameInstance = async (instanceId: string, changes: EntryIdentityChanges) => {
-    const instance = instances.find((i) => i.id === instanceId);
-    const entityType = entityTypes.find((et) => et.id === instance?.entity_type_id);
     await updateIdentity.mutateAsync({
       instanceId,
-      noun: entityType?.entry_label ?? DEFAULT_ENTRY_NOUN,
       body: {
         projectId: projectId ?? '',
         articleId: articleId ?? '',

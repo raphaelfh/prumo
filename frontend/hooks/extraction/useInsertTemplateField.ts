@@ -18,8 +18,7 @@
  *   5. an edit on a still-pending row queues BEHIND its insert by client
  *      key and runs against the returned server id
  *
- * The permission probe is hoisted ONCE per queue session (not per
- * insert). The queue lives at MODULE scope — no try/finally in the hook
+ * The queue lives at MODULE scope — no try/finally in the hook
  * body (React Compiler `all_errors`); the async plumbing chains through
  * module-level functions, which the compiler never touches.
  *
@@ -32,22 +31,24 @@
 import {useState} from 'react';
 import {toast} from 'sonner';
 
-import {useAuth} from '@/contexts/AuthContext';
-import {dropRewritten, keepRefusedEdit} from '@/hooks/extraction/useFieldSaves';
+import {dropRewritten, keepRefusedEdit, savesSent} from '@/hooks/extraction/useFieldSaves';
 import {
   useTemplateConfigCaches,
   type TemplateConfigCaches,
 } from '@/hooks/extraction/useTemplateRepublish';
+import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {isNoConnection} from '@/lib/error-utils';
 import {uniqueKey} from '@/lib/extraction/slug';
 import {withNewFields} from '@/lib/extraction/structureRows';
+import {insertField, updateField} from '@/services/extractionFieldService';
 import {
-  checkProjectPermissions,
-  insertField,
-  updateField,
-} from '@/services/extractionFieldService';
-import {keepRefusedQuestion, savesAccount, trackTemplateWrite} from '@/stores/templateSaves';
+  changeRefusedQuestion,
+  keepRefusedQuestion,
+  savesAccount,
+  trackTemplateWrite,
+  withChanges,
+} from '@/stores/templateSaves';
 import {
   ExtractionFieldSchema,
   type ExtractionField,
@@ -74,8 +75,8 @@ export interface EnqueuedInsert {
 }
 
 export interface UseInsertTemplateFieldArgs {
-  projectId: string | undefined;
-  templateId: string | undefined;
+  projectId: string;
+  templateId: string;
   /** The server confirmed a queued insert: reconcile the pending row
    * (client key → server row) and remap any focus coordinate. */
   onConfirmed: (clientKey: string, field: ExtractionField) => void;
@@ -95,10 +96,9 @@ export interface UseInsertTemplateFieldArgs {
 // ---------------------------------------------------------------------------
 
 interface SessionDeps {
-  userId: string | null;
-  projectId: string | undefined;
+  projectId: string;
   /** The typed field endpoints are template-scoped (B-7). */
-  templateId: string | undefined;
+  templateId: string;
   /** Whose form this is (`savesAccount`): nothing queued in it is sent for another person. */
   account: number;
   confirmStructure: TemplateConfigCaches['confirmStructure'];
@@ -111,9 +111,6 @@ interface SessionDeps {
 interface QueueSession {
   /** Refreshed on every enqueue so late confirmations use live callbacks. */
   deps: SessionDeps;
-  /** Hoisted ONCE per session — resolves to canCreate. */
-  permissionProbe: Promise<boolean>;
-  permissionToastShown: boolean;
   /** ONE toast per session for tasks that THREW (services return
    * ErrorResult, so a rejection is an unexpected bug/network wedge). */
   taskErrorToastShown: boolean;
@@ -124,6 +121,8 @@ interface QueueSession {
   sectionByClientKey: Map<string, string>;
   /** What each queued question was called: names it if an edit is refused. */
   labelByClientKey: Map<string, string>;
+  /** What was changed in it since: it waits with the question if that is refused. */
+  changesByClientKey: Map<string, ExtractionFieldUpdate>;
   /** Committed max sort_order per section, frozen at first enqueue. */
   sortBase: Map<string, number>;
   /** Inserts committed this session, per section (rule 3). */
@@ -138,12 +137,6 @@ let session: QueueSession | null = null;
 let queueTail: Promise<void> = Promise.resolve();
 let clientKeySeq = 0;
 
-async function probePermission(deps: SessionDeps): Promise<boolean> {
-  if (!deps.userId || !deps.projectId) return false;
-  const result = await checkProjectPermissions(deps.userId, deps.projectId);
-  return result.ok && result.data.canCreate;
-}
-
 function ensureSession(deps: SessionDeps): QueueSession {
   // A queue left behind by another account ends by itself, sending nothing.
   if (session?.deps.account === deps.account) {
@@ -152,12 +145,11 @@ function ensureSession(deps: SessionDeps): QueueSession {
   }
   const opened: QueueSession = {
     deps,
-    permissionProbe: probePermission(deps),
-    permissionToastShown: false,
     taskErrorToastShown: false,
     takenNames: new Map(),
     sectionByClientKey: new Map(),
     labelByClientKey: new Map(),
+    changesByClientKey: new Map(),
     sortBase: new Map(),
     committedCount: new Map(),
     rowByClientKey: new Map(),
@@ -191,8 +183,9 @@ function refuseInsert(s: QueueSession, clientKey: string, reason: string): void 
   const sectionId = s.sectionByClientKey.get(clientKey);
   const label = s.labelByClientKey.get(clientKey);
   const {templateId, account, onFailed} = s.deps;
-  if (templateId && sectionId && label && account === savesAccount()) {
-    keepRefusedQuestion(templateId, {clientKey, sectionId, label, reason});
+  if (sectionId && label && account === savesAccount()) {
+    const question = {clientKey, sectionId, label, changes: {}, reason};
+    keepRefusedQuestion(templateId, withChanges(question, s.changesByClientKey.get(clientKey) ?? {}));
   }
   onFailed(clientKey);
 }
@@ -205,7 +198,7 @@ function enqueueTask(
   s.activeTasks += 1;
   const done = queueTail.then(task).catch((error: unknown) => failTask(s, clientKey, error));
   // Publish waits for a question on its way, like for any other change.
-  void trackTemplateWrite(s.deps.templateId ?? '', () => done);
+  void trackTemplateWrite(s.deps.templateId, () => done);
   queueTail = done.then(() => finishTask(s));
 }
 
@@ -231,19 +224,8 @@ async function runInsert(
   name: string,
   label: string,
 ): Promise<void> {
-  // Missing ids join the no-permission path: the endpoint is
-  // project/template-scoped, so without them nothing can write.
   const {projectId, templateId, account} = s.deps;
   if (account !== savesAccount()) return;
-  const allowed = projectId && templateId ? await s.permissionProbe : false;
-  if (!allowed || !projectId || !templateId) {
-    if (!s.permissionToastShown) {
-      s.permissionToastShown = true;
-      toast.error(t('extraction', 'errors_noPermissionAddField'));
-    }
-    refuseInsert(s, clientKey, t('extraction', 'errors_noPermissionAddField'));
-    return;
-  }
 
   // Rule 3: dequeue-time sort_order — the frozen committed base plus
   // every insert this session already landed in the section.
@@ -288,15 +270,15 @@ async function runInsert(
   const result = await insertField(projectId, templateId, newField);
   if (!result.ok) {
     console.error('[useInsertTemplateField] insert failed:', result.error);
+    const isNoManager = result.error instanceof ApiError && result.error.status === 403;
+    const reason = isNoManager ? t('extraction', 'errors_noPermissionAddField') : result.error.message;
     // Without an answer nobody knows whether it was added: another try finds it if it was.
     toast.error(
       isNoConnection(result.error)
-        ? result.error.message
-        : t('templateConfig', 'questionNotAdded')
-            .replace('{{field}}', label)
-            .replace('{{reason}}', result.error.message),
+        ? reason
+        : t('templateConfig', 'questionNotAdded').replace('{{field}}', label).replace('{{reason}}', reason),
     );
-    refuseInsert(s, clientKey, result.error.message);
+    refuseInsert(s, clientKey, reason);
     return;
   }
 
@@ -311,10 +293,11 @@ async function runUpdate(
   updates: ExtractionFieldUpdate,
 ): Promise<void> {
   const row = s.rowByClientKey.get(clientKey);
-  if (!row) return; // its insert failed — the pending row is gone
-  // A landed insert implies the ids existed; this narrows for TS only.
+  if (!row) return; // its insert was refused: the edit waits with the question
   const {projectId, templateId, account} = s.deps;
-  if (!projectId || !templateId || account !== savesAccount()) return;
+  // The other half of the same choice may be on its way for a question that is there already.
+  await savesSent();
+  if (account !== savesAccount()) return;
   const result = await updateField(projectId, templateId, row.id, updates);
   if (result.ok) {
     s.rowByClientKey.set(clientKey, {...row, ...updates});
@@ -323,7 +306,7 @@ async function runUpdate(
     console.error('[useInsertTemplateField] pending-row update failed:', result.error);
     // The row exists by now: its refused edit waits under its real id.
     const label = updates.label ?? s.labelByClientKey.get(clientKey) ?? '';
-    keepRefusedEdit({templateId, account}, {fieldId: row.id, label}, updates, result.error.message);
+    keepRefusedEdit({templateId, account}, {rowId: row.id, label}, updates, result.error.message);
   }
 }
 
@@ -354,11 +337,13 @@ function enqueueUpdateTask(
   updates: ExtractionFieldUpdate,
   deps: SessionDeps,
 ): void {
+  changeRefusedQuestion(deps.templateId, clientKey, updates);
   // No session ⇒ the chain drained and the panel pruned its pending rows;
   // the row now lives under its server id and takes the normal mutation.
   if (!session) return;
   const s = session;
   s.deps = deps;
+  s.changesByClientKey.set(clientKey, {...s.changesByClientKey.get(clientKey), ...updates});
   // A key EDIT on the still-pending row renames it: later ghost inserts
   // must suffix against the NEW name too (rule 4). The old name stays
   // taken — reusing it mid-session risks a silent duplicate.
@@ -389,7 +374,6 @@ export function resetTemplateFieldInsertQueueForTests(): void {
 // ---------------------------------------------------------------------------
 
 export function useInsertTemplateField(args: UseInsertTemplateFieldArgs) {
-  const {user} = useAuth();
   const {confirmStructure, invalidateStructure} = useTemplateConfigCaches(
     args.projectId,
     args.templateId,
@@ -397,7 +381,6 @@ export function useInsertTemplateField(args: UseInsertTemplateFieldArgs) {
   const [account] = useState(savesAccount);
 
   const deps: SessionDeps = {
-    userId: user?.id ?? null,
     projectId: args.projectId,
     templateId: args.templateId,
     account,

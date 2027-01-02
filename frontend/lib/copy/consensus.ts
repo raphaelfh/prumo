@@ -97,6 +97,7 @@ export const consensus = {
     panelRationalePlaceholder:
         'Why use an answer that no reviewer gave?',
     answerNotSaved: 'Your answer was not saved.',
+    answerMaybeSaved: 'No reply came. Your answer may have been saved.',
     answerNotSavedRetry: 'Try again.',
     // What was written for a question whose place in the table is gone
     unsavedTitle: 'Written here and not saved',

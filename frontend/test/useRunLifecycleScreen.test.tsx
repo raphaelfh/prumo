@@ -275,6 +275,38 @@ describe.each(["extraction", "qa"] as const)("useRunLifecycleScreen (%s)", (kind
       expect(refresh).toHaveBeenCalledOnce();
     });
 
+    describe("an answer whose reply is lost", () => {
+      const choose = async (standing: Parameters<typeof makeConsensusDecision>[0] | null) => {
+        const now = { ...consensusView(), consensus_decisions: standing ? [makeConsensusDecision(standing)] : [] };
+        api.mockImplementation(async (url: string) => {
+          if (url.endsWith("/consensus")) throw new Error("Failed to fetch");
+          return url.endsWith("/reviewers") ? { reviewers: [] } : now;
+        });
+        const { result } = renderLifecycle(kind, { view: consensusView(), permissions: ARBITRATOR });
+        const stored = vi.fn();
+        await act(async () =>
+          result.current.consensus.onManualOverride(coord("f1"), "cons-1", { value: "Maybe", rationale: "why" }, stored),
+        );
+        return stored;
+      };
+
+      it("is stored when the person's own new choice stands for the question", async () => {
+        const stored = await choose({ id: "cons-2" });
+        expect(stored).toHaveBeenCalledOnce();
+        expect(toast.error).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ["nothing stands", null],
+        ["the one they saw stands", { id: "cons-1" }],
+        ["somebody else's stands", { id: "cons-2", consensus_user_id: "other" }],
+      ])("is not called unsaved, and the editor stays, when %s", async (_when, standing) => {
+        const stored = await choose(standing);
+        expect(stored).not.toHaveBeenCalled();
+        expect(toast.error).toHaveBeenCalledExactlyOnceWith("answerMaybeSaved", { description: "errors_connectionError" });
+      });
+    });
+
     describe("a question somebody else settled since the page read it", () => {
       const meanwhile = new ApiError("CONSENSUS_SETTLED_MEANWHILE", "Somebody settled it", 409);
       const pick = async () => {

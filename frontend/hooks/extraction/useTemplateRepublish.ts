@@ -18,6 +18,7 @@
 import {useQueryClient} from '@tanstack/react-query';
 import {toast} from 'sonner';
 import {t} from '@/lib/copy';
+import {isNoConnection} from '@/lib/error-utils';
 import type {TemplateEntityTypeWithFields} from '@/hooks/extraction/useTemplateEntityTypes';
 import {runsKeys} from '@/hooks/runs/types';
 import {
@@ -28,6 +29,7 @@ import {
   templateInstructionKeys,
 } from '@/lib/query-keys/extraction';
 import {
+  loadTemplateConfigStatus,
   republishTemplateVersion,
   TemplatePublishRefusal,
   type RepublishTemplateVersionRequest,
@@ -38,11 +40,12 @@ import {
  * The sentence for a failed publish (B-9b0 D4).
  *
  * A typed refusal is a policy outcome, so it gets its own copy with every
- * offending section named; anything else — 500, timeout, offline — keeps
+ * offending section named; no answer says so; anything else keeps
  * the generic failure copy. The server's prose is never rendered: it is
  * diagnostic, the code and the labels are the contract.
  */
 function publishFailureMessage(error: Error): string {
+  if (isNoConnection(error)) return t('templateConfig', 'errors_publishNoAnswer');
   if (!(error instanceof TemplatePublishRefusal)) {
     return t('extraction', 'errors_republishTemplate');
   }
@@ -71,6 +74,18 @@ function publishFailureMessage(error: Error): string {
     'templateConfig',
     sectionLabels.length === 1 ? 'errors_publishBlockedOne' : 'errors_publishBlockedOther',
   ).replace('{{sections}}', listed);
+}
+
+/** The version in use, when it is newer than `openedOn` and holds every change; else null. */
+async function storedVersion(
+  projectId: string,
+  templateId: string,
+  openedOn: number | null | undefined,
+): Promise<number | null> {
+  const status = await loadTemplateConfigStatus(projectId, templateId);
+  if (!status.ok || openedOn === undefined) return null;
+  const {active_version: version, has_pending_changes: hasChanges} = status.data;
+  return version !== null && version > (openedOn ?? 0) && !hasChanges ? version : null;
 }
 
 /** What a write hook needs of them. */
@@ -187,15 +202,23 @@ export function useTemplateRepublish(
   /**
    * Publish the live structure. Returns the publish result (for the
    * success toast's version number) or null on failure — the failure
-   * toast lives here so every caller reports consistently.
+   * toast lives here so every caller reports consistently. When no answer
+   * came, the version read again says whether it was stored: `openedOn` is
+   * the one the publish started from.
    */
   const republish = async (
     contract: RepublishTemplateVersionRequest,
-  ): Promise<RepublishTemplateVersionResponse | null> => {
+    openedOn: number | null | undefined,
+  ): Promise<Pick<RepublishTemplateVersionResponse, 'version' | 'changed'> | null> => {
     if (!projectId || !templateId) return null;
 
     const result = await republishTemplateVersion(projectId, templateId, contract);
     if (!result.ok) {
+      if (isNoConnection(result.error)) {
+        const stored = await storedVersion(projectId, templateId, openedOn);
+        await invalidateAll();
+        if (stored !== null) return {version: stored, changed: true};
+      }
       console.error('[useTemplateRepublish] publish failed:', result.error);
       toast.error(publishFailureMessage(result.error));
       return null;

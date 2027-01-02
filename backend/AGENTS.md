@@ -215,7 +215,8 @@ guard that drifted or was never made.
   `{id, project_id}` predicate),
   `ExtractionAttemptRepository.get_owned` (a section attempt by request id in its
   owner), `search.runs.owned_search_run` (a search run in its project; `for_update` for
-  writers; missing or foreign raise `NotFoundError`, answered 404),
+  writers; missing or foreign raise `NotFoundError`, answered 404; `find_search_run` is the
+  only copy of the predicate),
   `project_member_service.owned_member` (a membership in its project; missing or foreign
   raise `NotFoundError`, answered 404),
   `project_invitation_service.owned_invitation` (an invitation in its project, locked) and

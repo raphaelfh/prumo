@@ -54,6 +54,12 @@ export interface FieldEdit {
   updates: ExtractionFieldUpdate;
 }
 
+/** The same, with the question as it is at the moment of the write. */
+export interface FieldWrite {
+  field: GridField;
+  updates: ExtractionFieldUpdate;
+}
+
 /** Read at click time, not at gesture time — a step outlives its render. */
 interface LatestRef {
   tree: GridSection[];
@@ -63,8 +69,8 @@ interface LatestRef {
     toIndex: number,
     opts?: MoveFieldOptions,
   ) => FieldMoveRecord | null;
-  /** Resolves false when the write was refused. */
-  saveField: (field: GridField, updates: ExtractionFieldUpdate) => Promise<boolean>;
+  /** Saves the edits of one choice, in order; resolves false when one was refused. */
+  saveFields: (edits: readonly FieldWrite[]) => Promise<boolean>;
   deleteField?: (fieldId: string) => Promise<boolean>;
   restoreField?: (
     field: GridField,
@@ -78,7 +84,7 @@ export function useStructuralUndo(args: {
   /** The RAW dispatcher — undo passes `exactIndex` so the captured slot
    * is restored even into a meanwhile-collapsed section. */
   moveFieldTo: LatestRef['moveFieldTo'];
-  saveField: LatestRef['saveField'];
+  saveFields: LatestRef['saveFields'];
   /** Deletes the field; resolves false when the write was refused. */
   deleteField?: (fieldId: string) => Promise<boolean>;
   /** Re-creates a deleted field in the given slot; resolves the NEW row's
@@ -93,13 +99,13 @@ export function useStructuralUndo(args: {
   /** Saves the edits in order, as ONE step named after `label`. */
   editFieldsWithUndo: (edits: readonly FieldEdit[], label: string) => Promise<void>;
 } {
-  const {tree, moveFieldTo, saveField, deleteField, restoreField, history} = args;
+  const {tree, moveFieldTo, saveFields, deleteField, restoreField, history} = args;
   // The Undo click lands SECONDS after the gesture: resolve the field and
   // the dispatcher from the LATEST render, never the gesture-time closure
   // (a stale dispatcher would plan from a stale tree).
-  const latest = useRef<LatestRef>({tree, moveFieldTo, saveField, restoreField, deleteField});
+  const latest = useRef<LatestRef>({tree, moveFieldTo, saveFields, restoreField, deleteField});
   useEffect(() => {
-    latest.current = {tree, moveFieldTo, saveField, restoreField, deleteField};
+    latest.current = {tree, moveFieldTo, saveFields, restoreField, deleteField};
   });
 
   const moveFieldWithUndo: StructuralMoveDispatcher = (field, toSectionId, toIndex) => {
@@ -164,7 +170,7 @@ export function useStructuralUndo(args: {
 // they read the CURRENT tree and retain only their own arguments.
 
 /** An edit of details, and its own mirror: what each column held is read
- * right before it is written over, and put back in the opposite order. */
+ * right before the edit is written, and put back in the opposite order. */
 function editStep(
   latest: React.RefObject<LatestRef>,
   edits: readonly FieldEdit[],
@@ -173,16 +179,18 @@ function editStep(
   return {
     label: t('templateConfig', 'undoEditToast').replace('{{field}}', label),
     apply: async () => {
+      const writes: FieldWrite[] = [];
       const inverse: FieldEdit[] = [];
       for (const {fieldId, updates} of edits) {
-        const current = findField(latest.current.tree, fieldId);
-        if (!current) {
+        const field = findField(latest.current.tree, fieldId);
+        if (!field) {
           toast.info(t('templateConfig', 'undoFieldMissing'));
           return null;
         }
-        inverse.unshift({fieldId, updates: undoUpdates(current, updates)});
-        if (!(await latest.current.saveField(current, updates))) return null;
+        writes.push({field, updates});
+        inverse.unshift({fieldId, updates: undoUpdates(field, updates)});
       }
+      if (!(await latest.current.saveFields(writes))) return null;
       return editStep(latest, inverse, label);
     },
   };

@@ -24,10 +24,11 @@ import {noticeText} from '@/lib/screening/notices';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
 import {forgetArrival, leaveCreation, useAnyStartText} from '@/stores/protocolStartText';
 import {useAnyUnsavedStrategy} from '@/stores/strategyDrafts';
+import {useAnyUnsavedTemplate} from '@/stores/templateSaves';
 import {t} from '@/lib/copy';
 
 /** What was refused meanwhile and what the waiting exit would lose, in words; null when there is neither. */
-function lossText(edits: boolean, text: boolean, answers: boolean, note: boolean, strategy: boolean, refused: string[]): string | null {
+function lossText(edits: boolean, text: boolean, answers: boolean, note: boolean, strategy: boolean, form: boolean, refused: string[]): string | null {
   const losses = [...refused];
   if (edits && text) losses.push(t('layout', 'leaveLosesBoth'));
   else if (edits) losses.push(t('layout', 'leaveLosesEdits'));
@@ -35,6 +36,8 @@ function lossText(edits: boolean, text: boolean, answers: boolean, note: boolean
   if (answers) losses.push(t('layout', 'leaveLosesAnswers'));
   if (note) losses.push(t('layout', 'leaveLosesNote'));
   if (strategy) losses.push(t('layout', 'leaveLosesStrategy'));
+  // On the page of the form itself, its edits are said already.
+  if (form && !edits) losses.push(t('layout', 'leaveLosesForm'));
   return losses.length > 0 ? losses.join(' ') : null;
 }
 
@@ -48,6 +51,7 @@ export const LeaveGuardDialog: React.FC = () => {
   const holdsAnswers = useSyncExternalStore(watchUnsavedAnswers, anyUnsavedAnswer);
   const holdsNote = useSyncExternalStore(watchUnsavedAnswers, anyUnsavedNote);
   const holdsStrategy = useAnyUnsavedStrategy();
+  const holdsForm = useAnyUnsavedTemplate();
   const waiting = useLeaveGuardStore((state) => state.waiting);
 
   const loss =
@@ -58,6 +62,7 @@ export const LeaveGuardDialog: React.FC = () => {
       waiting.endsSession && holdsAnswers,
       waiting.endsSession && holdsNote,
       waiting.endsSession && holdsStrategy,
+      waiting.endsSession && holdsForm,
       waiting.refused,
     );
   // The last words stay while the dialog closes.
@@ -99,17 +104,17 @@ export const LeaveGuardDialog: React.FC = () => {
     if (moot) confirmLeave();
   }, [moot]);
 
-  const armed = holdsEdits || holdsText || holdsAnswers || holdsNote || holdsStrategy;
+  const armed = holdsEdits || holdsText || holdsAnswers || holdsNote || holdsStrategy || holdsForm;
   useEffect(() => {
     if (!armed) return undefined;
     const warn = (event: BeforeUnloadEvent) => {
       // What saves itself is sent as the tab closes.
       const waits = useLeaveGuardStore.getState().pages.some((page) => !page.savesItself());
-      if (waits || holdsText || holdsAnswers || holdsNote || holdsStrategy) event.preventDefault();
+      if (waits || holdsText || holdsAnswers || holdsNote || holdsStrategy || holdsForm) event.preventDefault();
     };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [armed, holdsText, holdsAnswers, holdsNote, holdsStrategy]);
+  }, [armed, holdsText, holdsAnswers, holdsNote, holdsStrategy, holdsForm]);
 
   return (
     <AlertDialog open={loss !== null && !waiting?.quiet} onOpenChange={(next) => !next && forgetExit()}>

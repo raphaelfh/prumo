@@ -30,7 +30,7 @@ import type { ComparisonPermissions } from '@/hooks/shared/useComparisonPermissi
 import { useGuardedNavigate } from '@/hooks/useLeaveGuard';
 import { ApiError } from '@/integrations/api/client';
 import { t } from '@/lib/copy';
-import type { ErrorResult } from '@/lib/error-utils';
+import { isNoConnection, type ErrorResult } from '@/lib/error-utils';
 import { deriveCanReopenExtraction } from '@/lib/extraction/reopenExtraction';
 import { publishedBeforeMap } from '@/lib/extraction/publishedValues';
 import { isValueEmpty, toConsensusValueEnvelope } from '@/lib/extraction/valueSemantics';
@@ -542,6 +542,7 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
 
   // A refusal says that the answer was not saved and why, and reads the article again; the editor keeps
   // what was written. Settled by somebody else since this page read it: show that answer, and ask.
+  // When no reply came, the run read again says whether it is stored.
   const settle = async ({ coord, seen, answer, stored }: Choice): Promise<void> => {
     if (!runId) return;
     const sent = { instance_id: coord.instanceId, field_id: coord.fieldId, seen_consensus_id: seen, ...answer };
@@ -552,13 +553,19 @@ export function useRunLifecycleScreen(args: UseRunLifecycleScreenArgs) {
       await queryClient.invalidateQueries({ queryKey: runsKeys.detail(runId), exact: true });
       return;
     }
-    const refused = toastFailure(t('consensus', 'answerNotSavedRetry'), t('consensus', 'answerNotSaved'));
-    const now = isSettledMeanwhile(failure.err) && !wentElsewhere()
+    const noReply = isNoConnection(failure.err);
+    const refused = toastFailure(t('consensus', 'answerNotSavedRetry'), t('consensus', noReply ? 'answerMaybeSaved' : 'answerNotSaved'));
+    const now = (noReply || isSettledMeanwhile(failure.err)) && !wentElsewhere()
       ? await queryClient.fetchQuery({ queryKey: runsKeys.detail(runId), queryFn: () => readRunView(runId), staleTime: 0 }).catch(() => null)
       : null;
     const key = coordKey(coord.instanceId, coord.fieldId);
     const theirs = now && settledAnswers(now.consensus_decisions, publishedByCoord(now.published_states)).get(key);
-    if (!theirs || wentElsewhere()) {
+    const standing = now?.consensus_decisions.find((d) => d.id === theirs?.id);
+    if (noReply && standing && standing.id !== seen && standing.consensus_user_id === currentUserId) {
+      stored?.();
+      return;
+    }
+    if (noReply || !theirs || wentElsewhere()) {
       await refused(failure.err);
       return;
     }

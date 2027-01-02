@@ -51,7 +51,6 @@ vi.mock('@/integrations/supabase/client', () => ({
   },
 }));
 vi.mock('@/services/templateService', () => ({
-  updateEntityTypeLabel: vi.fn(),
 }));
 vi.mock('@/services/extractionFieldService', () => ({
   deleteField: vi.fn(),
@@ -195,6 +194,7 @@ beforeEach(() => {
   vi.mocked(useFieldSaves).mockReturnValue({
     saves: [],
     save: vi.fn(async () => true),
+    saveSection: vi.fn(),
     retry: vi.fn(),
     undo: vi.fn(),
   });

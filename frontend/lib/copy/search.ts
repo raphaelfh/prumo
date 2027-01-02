@@ -122,6 +122,7 @@ export const search = {
     errPubmed: 'PubMed did not answer. Nothing was saved.',
     errGeneric: 'That did not work. Try again.',
     errLost: 'No answer came back. The search may have been saved: look at the list before you try again.',
+    errLostLog: 'No answer came back. Press “Log the search” again without a change: it is saved only once.',
     errLostCheck:
         'No answer came back. Check whether this search is already in the list: if it is, add the file on its row. If it is not, add it here.',
     runEnded: 'Your PubMed search: {{message}}',

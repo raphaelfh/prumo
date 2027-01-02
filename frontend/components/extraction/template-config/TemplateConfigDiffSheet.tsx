@@ -149,6 +149,8 @@ const OPAQUE_STATE_COPY = {
 interface TemplateConfigDiffSheetProps {
   projectId: string;
   templateId: string;
+  /** The version in use: null before the first, undefined while it is not known. */
+  version: number | null | undefined;
   onClose: () => void;
   blockers: readonly PublishBlocker[];
   /** Shows a blocker's question, once the sheet is out of the way. */
@@ -425,6 +427,7 @@ const NO_ACKS: ReadonlySet<string> = new Set();
 export function TemplateConfigDiffSheet({
   projectId,
   templateId,
+  version,
   blockers,
   onShowInGrid,
   onClose,
@@ -438,6 +441,8 @@ export function TemplateConfigDiffSheet({
     refetch,
   } = useTemplateConfigDiff(projectId, templateId, !saving);
   const {republish} = useTemplateRepublish(projectId, templateId);
+  // What a publish from here starts from, however often it is pressed.
+  const [openedOn] = useState(version);
   const [publishing, setPublishing] = useState(false);
   const [note, setNote] = useState('');
   // The drift phase (B-9b2b). Acknowledgements are stored WITH the
@@ -482,15 +487,17 @@ export function TemplateConfigDiffSheet({
 
   const handlePublish = () => {
     setPublishing(true);
+    toast.dismiss();
     // Promise .finally, not try/finally — the React Compiler bans the
     // latter in component bodies.
-    void republish({
+    const contract = {
       expected_fingerprint: fingerprint,
       acknowledged: destructive
         .filter((row) => acked.has(row.id))
         .map((row) => ({id: row.id, tier: row.tier})),
       note: note.trim() === '' ? null : note.trim(),
-    })
+    };
+    void republish(contract, openedOn)
       .then((result) => {
         if (result) {
           toast.success(
@@ -499,9 +506,9 @@ export function TemplateConfigDiffSheet({
               String(result.version),
             ),
           );
-          if (!result.changed && note.trim() !== '') {
-            // The no-op branch has no version row for the note to land on.
-            // Say so rather than swallowing what they typed.
+          if (!result.changed && result.version === openedOn && contract.note !== null) {
+            // No version came of it, so the note has no row to land on. A later
+            // version is one that an earlier press stored, with the note.
             toast.info(t('templateConfig', 'publishNoteNotRecorded'));
           }
           onClose();

@@ -7,19 +7,15 @@
  * without it a hand-built repeating section is a dead end.
  */
 
-import {render, screen, waitFor} from '@testing-library/react';
+import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {describe, expect, it, vi} from 'vitest';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {SectionInspectorForm} from './TemplateInspectorSectionPane';
 import type {GridField, GridSection} from './templateTree';
 
-/** The section PATCH the pane fires on blur/Enter (callbacks-style `mutate`). */
-const mutateSection = vi.fn();
-
-vi.mock('@/hooks/extraction/useUpdateTemplateSection', () => ({
-  useUpdateTemplateSection: () => ({mutate: mutateSection, isPending: false}),
-}));
+const onSaveSection = vi.fn();
+beforeEach(() => onSaveSection.mockClear());
 
 function field(id: string, label: string, isEntityKey = false): GridField {
   return {
@@ -58,11 +54,13 @@ function section(overrides: Partial<GridSection> = {}): GridSection {
 function renderPane(s: GridSection, onChangeEntryKey = vi.fn()) {
   return render(
     <SectionInspectorForm
-      projectId="p-1"
-      templateId="t-1"
       section={s}
       parentGroupLabel="Prediction Models"
+      refused={[]}
+      onSaveSection={onSaveSection}
       onChangeEntryKey={onChangeEntryKey}
+      onRetrySave={vi.fn()}
+      onUndoSave={vi.fn()}
     />,
   );
 }
@@ -104,7 +102,7 @@ describe('entry-key selector', () => {
   });
 
   it('is absent on a section that does not repeat', () => {
-    renderPane(section({cardinality: 'one'}));
+    renderPane(section({cardinality: 'one', repeats: false}));
     expect(screen.queryByLabelText('Question that tells entries apart')).not.toBeInTheDocument();
   });
 });
@@ -132,18 +130,15 @@ describe('entry label on every repeating section (entry-group train)', () => {
     expect(input.placeholder).toBe('entry');
   });
 
-  it('commits the noun through the section PATCH on blur', async () => {
+  it('commits the noun on blur', async () => {
     const user = userEvent.setup();
     renderPane(section({ownEntryLabel: null}));
     const input = screen.getByLabelText('Name of one entry');
     await user.type(input, 'validation');
     await user.tab();
-    await waitFor(() =>
-      expect(mutateSection).toHaveBeenCalledWith(
-        {sectionId: 'sec-1', changes: {entry_label: 'validation'}},
-        expect.anything(),
-      ),
-    );
+    expect(onSaveSection).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({id: 'sec-1'}), {
+      entry_label: 'validation',
+    });
   });
 
   it('is offered on a repeating root section too', () => {
@@ -152,7 +147,7 @@ describe('entry label on every repeating section (entry-group train)', () => {
   });
 
   it('is absent on a section that does not repeat', () => {
-    renderPane(section({cardinality: 'one'}));
+    renderPane(section({cardinality: 'one', repeats: false}));
     expect(screen.queryByLabelText('Name of one entry')).not.toBeInTheDocument();
   });
 });
@@ -169,48 +164,33 @@ describe('section description — the AI instruction for the section', () => {
     expect(textarea.value).toBe('One entry per validation set.');
   });
 
-  it('commits the trimmed description through the section PATCH on blur', async () => {
+  it('commits the trimmed description on blur', async () => {
     const user = userEvent.setup();
     renderPane(section({description: null}));
     const textarea = screen.getByLabelText(DESCRIPTION);
     await user.type(textarea, '  Add one entry per apparent / internal / external estimate.  ');
     await user.tab();
-    await waitFor(() =>
-      expect(mutateSection).toHaveBeenCalledWith(
-        {
-          sectionId: 'sec-1',
-          changes: {
-            description: 'Add one entry per apparent / internal / external estimate.',
-          },
-        },
-        expect.anything(),
-      ),
-    );
+    expect(onSaveSection).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({id: 'sec-1'}), {
+      description: 'Add one entry per apparent / internal / external estimate.',
+    });
   });
 
   it('sends a blank so the server clears it — emptying IS an edit here', async () => {
-    mutateSection.mockClear();
     const user = userEvent.setup();
     renderPane(section({description: 'Stale guidance'}));
     const textarea = screen.getByLabelText(DESCRIPTION);
     await user.clear(textarea);
     await user.tab();
-    await waitFor(() =>
-      expect(mutateSection).toHaveBeenCalledWith(
-        {sectionId: 'sec-1', changes: {description: ''}},
-        expect.anything(),
-      ),
-    );
+    expect(onSaveSection).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({id: 'sec-1'}), {description: ''});
   });
 
   it('does not call when the text is unchanged up to whitespace', async () => {
-    mutateSection.mockClear();
     const user = userEvent.setup();
     renderPane(section({description: 'Keep me'}));
     const textarea = screen.getByLabelText(DESCRIPTION) as HTMLTextAreaElement;
     await user.type(textarea, '   ');
     await user.tab();
-    expect(mutateSection).not.toHaveBeenCalled();
+    expect(onSaveSection).not.toHaveBeenCalled();
     expect(textarea.value).toBe('Keep me');
   });
 

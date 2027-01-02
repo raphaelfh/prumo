@@ -1,11 +1,9 @@
 /**
- * Extraction field service — field writes on the typed B-7 endpoints,
- * plus the project permission check.
+ * Extraction field service — field writes on the typed B-7 endpoints.
  *
  * Writes (insert/update/delete/move/reorder) go through apiClient onto
  * `/api/v1/projects/{pid}/templates/{tid}/fields...` — manager-gated,
- * BOLA-checked and server-validated. The permission check still reads
- * PostgREST until the read-path consolidation reaches `project_members`.
+ * BOLA-checked and server-validated.
  *
  * Service-layer contract (zero-bailouts spec): exported functions never
  * throw across the boundary; they return ErrorResult<T>. try/catch and
@@ -17,7 +15,6 @@
 
 import {apiClient} from '@/integrations/api/client';
 import {createOnce} from '@/integrations/api/repeat';
-import {supabase} from '@/integrations/supabase/client';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
 import {rethrowTemplateRefusal} from '@/services/templateRefusals';
 import type {components} from '@/types/api/schema';
@@ -25,8 +22,6 @@ import type {
   ExtractionField,
   ExtractionFieldInsert,
   ExtractionFieldUpdate,
-  PermissionCheckResult,
-  ProjectMemberRole,
 } from '@/types/extraction';
 
 type TemplateFieldRead = components['schemas']['TemplateFieldRead'];
@@ -43,41 +38,6 @@ type TemplateFieldReorderResponse =
  */
 function toExtractionField(row: TemplateFieldRead): ExtractionField {
   return row as ExtractionField;
-}
-
-// ---------------------------------------------------------------------------
-// Permission check
-// ---------------------------------------------------------------------------
-
-/**
- * Check what actions the given user is allowed to perform on a project.
- * Returns a full PermissionCheckResult — never throws.
- */
-export function checkProjectPermissions(
-  userId: string,
-  projectId: string,
-): Promise<ErrorResult<PermissionCheckResult>> {
-  return toResult(async () => {
-    const {data, error} = await supabase
-      .from('project_members')
-      .select('role')
-      .eq('project_id', projectId)
-      .eq('user_id', userId)
-      .single();
-
-    if (error) throw error;
-
-    const role = data?.role as ProjectMemberRole;
-    const isManager = role === 'manager';
-
-    return {
-      canView: true,
-      canEdit: isManager,
-      canDelete: isManager,
-      canCreate: isManager,
-      role,
-    } satisfies PermissionCheckResult;
-  }, 'checkProjectPermissions');
 }
 
 // ---------------------------------------------------------------------------

@@ -227,6 +227,7 @@ function mockGridDeps() {
   vi.mocked(useFieldSaves).mockReturnValue({
     saves: [],
     save: vi.fn(async () => true),
+    saveSection: vi.fn(),
     retry: vi.fn(),
     undo: vi.fn(),
   });
@@ -268,7 +269,6 @@ function ConfigSurface({forceDiffOpen = false}: {forceDiffOpen?: boolean}) {
         onDeleteField={vi.fn()}
         history={stubStructuralHistory()}
         sectionActions={{
-          onCommitRename: vi.fn(),
           onDelete: vi.fn(),
           onAddPerGroupSection: vi.fn(),
         }}
@@ -538,6 +538,7 @@ describe('TemplateConfigDiffSheet — every open reads fresh', () => {
       <TemplateConfigDiffSheet
         projectId="p1"
         templateId="t1"
+        version={1}
         onClose={vi.fn()}
         blockers={[]}
         onShowInGrid={vi.fn()}

@@ -65,7 +65,7 @@ export const templateConfig = {
   changeUnknown: 'Changed',
   // A detail that could not be saved: kept on screen until it is sent again or given up.
   changeNotSaved: 'Your change to “{{field}}” was not saved. {{reason}}',
-  changeNotSavedBody: 'Your last change to this question is not saved. {{reason}}',
+  changeNotSavedBody: 'Your last change here is not saved. {{reason}}',
   changeNotSavedMark: 'Not saved',
   changeTryAgain: 'Try again',
   questionDrop: 'Remove this question',
@@ -236,11 +236,12 @@ export const templateConfig = {
     'Nothing had changed, so no new version was created and your note was not saved.',
   errors_publishDrifted:
     'These changes moved while you were reviewing them. The list has been reloaded — check it and confirm again.',
+  errors_publishNoAnswer:
+    'No answer came back. The form may have been published: look at its version before you publish again.',
   errors_publishMissingAck: 'Not published: first confirm every change that affects work already recorded.',
   errors_publishNoOptions:
     'Not published: these choice questions have no options: {{fields}}. Add their options, or change their type.',
   errors_reorderFields: 'The order was not saved',
-  errors_updateSection: 'The section was not changed',
   // B-9e History. The timeline shows absolute timestamps on purpose:
   // versions are read against each other, so "3 days ago" is useless.
   historySheetTitle: 'Version history',
@@ -333,7 +334,6 @@ export const templateConfig = {
   // still cached, so the tab keeps working and only says it may be behind.
   sectionsRefreshFailedBody:
     'The sections could not be refreshed, so they may not include your latest changes. Check your connection and try again.',
-  sectionUpdatedSuccess: 'Section updated',
   shortcutMoveDown: '⌘⇧↓',
   shortcutMoveToSection: '⌘⇧M',
   shortcutMoveUp: '⌘⇧↑',
