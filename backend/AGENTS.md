@@ -169,7 +169,8 @@ guard that drifted or was never made.
   Opening a form goes through `article_read_service.hold_for_extraction`, and whatever writes the first answer, proposal or final answer, or finishes, through
   `hold_run_for_work`, before any other lock (ADR 0029). The AI asks the same before it reads the
   PDF and before each paid step (`Pipeline.before_external_work`): a removed duplicate ends the
-  attempt, never one section.
+  attempt, never one section. Finishing, starting consensus and publishing ask it with
+  `ends_answering`: refused on every removed record, also one that has work.
 - **Row-in-parent** → the named guard for that pair:
   `project_template_active_service.owned_template`,
   `template_section_service.owned_section`,
@@ -353,8 +354,8 @@ guard that drifted or was never made.
   while two people decide and a record waits.
 - **Whom a run waits for** → `extraction_reviewer_ready_service.expected_on_run`: the reviewers,
   and a manager or consensus member once they answered or finished there; with no reviewer, the
-  managers. Every "N of M" comes from it (`reviewer_count`, `ready_count`), the client counts
-  nobody itself, and a manager's part is told only to them and to whoever the run reveals peers to
+  managers. Every "N of M" comes from it (`reviewer_count`, `ready_count`, `answered_count`), the client
+  counts nobody itself, and a manager's part is told only to them and to whoever the run reveals peers to
   (`extraction_run_read_service.run_reveals_peers`, which also rules the names of
   `GET /runs/{id}/reviewers`). "Ready to compare" is
   `article_progress_service.articles_ready_to_compare`, None for anybody who may not start

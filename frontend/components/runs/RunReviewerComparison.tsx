@@ -24,10 +24,10 @@
 
 import { Answer, FieldLabelCell, ReviewerAnswer, ReviewerColumnHeader } from '@/components/runs/ComparisonCells';
 import { ConsensusResolveTable } from '@/components/runs/ConsensusResolveTable';
+import { RefusedAnswer } from '@/components/runs/RefusedAnswer';
 import type { ReviewerDecisionResponse } from '@/hooks/runs/types';
 import type { ConsensusDrafts } from '@/hooks/runs/useConsensusDrafts';
 import { t } from '@/lib/copy';
-import { answerText } from '@/lib/runs/answerText';
 import { coordKey, type Coord } from '@/lib/runs/coord';
 import { entryLabel } from '@/lib/runs/entryLabel';
 import type { ConsensusResolutionView } from '@/lib/runs/reconciliation';
@@ -142,8 +142,6 @@ export interface RunReviewerComparisonProps {
   instances: ComparisonInstance[];
   /** What the form shows, by `coordKey`: the caller's answers, or what was published once `finalized`. Read-only mode only. */
   formValues: Record<string, unknown>;
-  /** The caller's answers that were refused, by `coordKey`: shown beside the stored one, as not saved. */
-  refused?: Readonly<Record<string, unknown>>;
   finalized: boolean;
   /** The caller, named "You" in read-only mode. */
   currentUserId: string | null;
@@ -166,7 +164,6 @@ export function RunReviewerComparison({
   entityTypes,
   instances,
   formValues,
-  refused = {},
   finalized,
   reviewerLabelById,
   reviewerAvatarById,
@@ -260,12 +257,7 @@ export function RunReviewerComparison({
                     />
                     <td data-label={formColumn} className={STACKED.cell}>
                       <Answer value={formValues[coordKey(inst.id, field.id)]} field={field} />
-                      {coordKey(inst.id, field.id) in refused && (
-                        <span className="mt-0.5 block text-xs text-destructive">
-                          {t('consensus', 'answerRefused').replace('{{value}}', () =>
-                            answerText(refused[coordKey(inst.id, field.id)], field) ?? t('shared', 'compareNoValue'))}
-                        </span>
-                      )}
+                      <RefusedAnswer instanceId={inst.id} field={field} />
                     </td>
                     {columns.map((rid) => (
                       <td key={rid} data-label={columnName(rid)} className={STACKED.cell}>

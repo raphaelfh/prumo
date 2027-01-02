@@ -473,7 +473,8 @@ runner for the whole run.
 - **Article removed as a duplicate** while its form is open, with no work stored: every write and
   Finish answer 409 `ARTICLE_REMOVED_DUPLICATE` (`hold_run_for_work`). The form turns read-only,
   autosave does not retry, and leaving asks nothing (`refusedSave.ts` and `mayAnswer` under
-  `lib/runs/`). With work stored it still takes answers (ADR 0029). Either way the run view says
+  `lib/runs/`), and shows what was typed as not saved. With work stored it still takes answers
+  (ADR 0029), and Finish, consensus and publish answer the same 409. Either way the run view says
   `removed_duplicate` (`DuplicateRepository.removal_of`): the page names the article that stays and
   offers no Finish, consensus, publish, reopen or AI.
 - **Focus mode** hides the other sections; the section rail follows the
@@ -977,9 +978,10 @@ publish, AI), keep it in the page-specific component.
   is to review, and a manager or consensus member once they answered or finished
   in the run; with no reviewer in the project, the managers. N is how many of
   them finished. That a manager did is told only to them and to an unblinded
-  caller. `articles_ready_to_compare` applies the same rule to a worklist, for
-  whoever may start consensus, and leaves out an article they have to themselves
-  (`others` is `none`): there is nothing to compare.
+  caller. How many of the same people answered (`answered_count`) is null for a
+  blinded caller. `articles_ready_to_compare` applies the same rule to a
+  worklist, for whoever may start consensus, and leaves out an article they have
+  to themselves (`others` is `none`): there is nothing to compare.
   WHO marked ready is peer-attributable participation metadata (ADR-0012): the
   API scrubs `reviewers_ready` to the caller's own entry unless the caller is
   unblinded (`peers_revealed`). Single home of the scrub:

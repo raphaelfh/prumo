@@ -7,7 +7,7 @@ vi.mock('@/lib/copy', () => ({ t: (_n: string, k: string) => k }));
 const base = {
   kind: 'extraction' as const, stage: 'extract' as const, isRevision: false,
   role: 'manager' as const, alone: false, isBlind: false, canReveal: false,
-  progress: { completed: 3, total: 30 }, reviewers: { count: 0, required: 0, unresolved: 0, toResolve: 0 },
+  progress: { completed: 3, total: 30 }, reviewers: { count: 0, expected: 0, answered: null, unresolved: 0, toResolve: 0 },
 };
 
 describe('RunHeader.PrimaryAction', () => {

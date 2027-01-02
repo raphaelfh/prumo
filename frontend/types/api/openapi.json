@@ -24324,8 +24324,19 @@
         "type": "object"
       },
       "RunReadyStateResponse": {
-        "description": "Who has finished, of the people this run waits for. Advisory: it gates nothing.\n\nExpected (``reviewer_count``) are the members whose role is to review, and a\nmanager who answered or finished here; with no reviewer, the managers.\n``ready_count`` counts those of them who finished. That a manager did is told\nonly to themselves and to a caller who sees the others' work (ADR-0012), and\n``reviewers_ready`` holds only the caller's own entry for everybody else.",
+        "description": "Who has finished, of the people this run waits for. Advisory: it gates nothing.\n\nExpected (``reviewer_count``) are the members whose role is to review, and a\nmanager who answered or finished here; with no reviewer, the managers.\n``ready_count`` counts those of them who finished. That a manager did is told\nonly to themselves and to a caller who sees the others' work (ADR-0012), and\n``reviewers_ready`` holds only the caller's own entry for everybody else.\n``answered_count`` counts those of them who answered, null for a caller who does\nnot see the others' work.",
         "properties": {
+          "answered_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered Count"
+          },
           "ready_count": {
             "title": "Ready Count",
             "type": "integer"
@@ -24345,6 +24356,7 @@
         },
         "required": [
           "ready_count",
+          "answered_count",
           "reviewer_count",
           "reviewers_ready"
         ],
@@ -25021,7 +25033,7 @@
         "type": "object"
       },
       "RunViewRemovedDuplicate": {
-        "description": "The article was removed as a duplicate: the review goes on in the article that stays.\n\n`takes_answers` is false when nobody had worked on it: every write is then refused with 409\n`ARTICLE_REMOVED_DUPLICATE`.",
+        "description": "The article was removed as a duplicate: the review goes on in the article that stays.\n\n`takes_answers` is false when nobody had worked on it: every write is then refused with 409\n`ARTICLE_REMOVED_DUPLICATE`. Finishing, starting consensus and publishing always are.",
         "properties": {
           "kept_article_id": {
             "format": "uuid",
@@ -25042,9 +25054,22 @@
           "takes_answers": {
             "title": "Takes Answers",
             "type": "boolean"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The title of this article, which no list shows any more.",
+            "title": "Title"
           }
         },
         "required": [
+          "title",
           "kept_article_id",
           "kept_title",
           "takes_answers"
@@ -25055,6 +25080,17 @@
       "RunViewResponse": {
         "description": "``RunDetailResponse`` (run + blind-filtered workflow rows) plus the three\npieces the run-open form needs server-side: the frozen entity_types tree,\nthe caller's current_values, and the instances for the run's\n(article_id, template_id) scope.",
         "properties": {
+          "answered_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered Count"
+          },
           "consensus_decisions": {
             "items": {
               "$ref": "#/components/schemas/ConsensusDecisionResponse"

@@ -10,6 +10,7 @@
 
 import { apiClient } from '@/integrations/api';
 import { toResult, type ErrorResult } from '@/lib/error-utils';
+import { noFormReason } from '@/lib/runs/openFailure';
 import type {
   AdvanceStageRequest,
   ApproveFinalizeResponse,
@@ -34,13 +35,15 @@ function post<T>(runId: string, action: string, body?: object): Promise<ErrorRes
 
 export type OpenRunSessionBody = components['schemas']['OpenHITLSessionRequest'];
 
-/** POST /hitl/sessions: opens or resumes the article's form, and returns its run view. */
+/** POST /hitl/sessions: opens or resumes the article's form, and returns its run view. An article without
+ * a form to show (`noFormReason`) is no error, so it is not logged. */
 export function openRunSession(
   body: OpenRunSessionBody,
 ): Promise<ErrorResult<components['schemas']['OpenHITLSessionResponse']>> {
   return toResult(
     () => apiClient<components['schemas']['OpenHITLSessionResponse']>('/api/v1/hitl/sessions', { method: 'POST', body }),
     'runLifecycleService.openRunSession',
+    (error) => noFormReason(error) !== null,
   );
 }
 

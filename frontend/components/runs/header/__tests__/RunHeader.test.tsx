@@ -12,7 +12,7 @@ const baseValue = {
   kind: 'extraction' as const, stage: 'extract' as const, isRevision: false,
   role: 'manager' as const, alone: false, isBlind: true, canReveal: true,
   progress: { completed: 3, total: 30 },
-  reviewers: { count: 2, required: 3, unresolved: 1, toResolve: 1 }, transition: null,
+  reviewers: { count: 2, expected: 3, answered: null, unresolved: 1, toResolve: 1 }, transition: null,
 };
 
 describe('RunHeader shell', () => {

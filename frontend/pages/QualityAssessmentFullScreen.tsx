@@ -432,7 +432,6 @@ export default function QualityAssessmentFullScreen() {
       reader={reader}
       projectId={projectId}
       articleId={articleId}
-      title={worklist.currentArticle?.title ?? ""}
       titleAdornment={
         // Which tool this is: the title is the article's, as on the extraction screen.
         <Badge

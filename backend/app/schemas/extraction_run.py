@@ -211,9 +211,12 @@ class RunReadyStateResponse(BaseModel):
     manager who answered or finished here; with no reviewer, the managers.
     ``ready_count`` counts those of them who finished. That a manager did is told
     only to themselves and to a caller who sees the others' work (ADR-0012), and
-    ``reviewers_ready`` holds only the caller's own entry for everybody else."""
+    ``reviewers_ready`` holds only the caller's own entry for everybody else.
+    ``answered_count`` counts those of them who answered, null for a caller who does
+    not see the others' work."""
 
     ready_count: int
+    answered_count: int | None
     reviewer_count: int
     reviewers_ready: list[UUID]
 
@@ -439,9 +442,12 @@ class RunViewRemovedDuplicate(BaseModel):
     """The article was removed as a duplicate: the review goes on in the article that stays.
 
     `takes_answers` is false when nobody had worked on it: every write is then refused with 409
-    `ARTICLE_REMOVED_DUPLICATE`.
+    `ARTICLE_REMOVED_DUPLICATE`. Finishing, starting consensus and publishing always are.
     """
 
+    title: str | None = Field(
+        description="The title of this article, which no list shows any more."
+    )
     kept_article_id: UUID
     kept_title: str | None
     takes_answers: bool
@@ -458,6 +464,7 @@ class RunViewResponse(RunDetailResponse):
     instances: list[RunViewInstance]
     # See RunReadyStateResponse; 0 in a run that is pending or cancelled.
     ready_count: int = 0
+    answered_count: int | None = None
     reviewer_count: int = 0
     reviewers_ready: list[UUID] = Field(default_factory=list)
     others: OthersOnRun | None = Field(default=None, description=OTHERS_DESCRIPTION)

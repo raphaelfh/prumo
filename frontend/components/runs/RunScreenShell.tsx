@@ -17,6 +17,7 @@ import { ConsensusResolutionPanel } from '@/components/runs/ConsensusResolutionP
 import { HITLPublishedBanner } from '@/components/runs/HITLStatusBadges';
 import { NoFormNote } from '@/components/runs/NoFormNote';
 import { PublishedBeforeProvider } from '@/components/runs/PublishedBefore';
+import { RefusedAnswersProvider } from '@/components/runs/RefusedAnswer';
 import { RunEditabilityProvider } from '@/components/runs/RunEditabilityContext';
 import { RunPdfContent } from '@/components/runs/RunPdfContent';
 import { RunQuestionDialog } from '@/components/runs/RunQuestionDialog';
@@ -41,10 +42,8 @@ import type { RunValues } from '@/hooks/runs/useRunValues';
 import type { RunViewResponse } from '@/hooks/runs/types';
 import type { ComparisonPermissions } from '@/hooks/shared/useComparisonPermissions';
 import { t } from '@/lib/copy';
-import { currentValuesToValuesMap } from '@/lib/extraction/publishedValues';
 import { coordKey } from '@/lib/runs/coord';
 import { answersWithheld, mayAnswer } from '@/lib/runs/editability';
-import { sameAnswer } from '@/lib/runs/valueEquality';
 import { runScreenSpec } from '@/lib/runs/runScreenKind';
 
 interface RunScreenConsensus {
@@ -63,12 +62,11 @@ export interface RunScreenShellProps {
   reader: RunReader;
   projectId: string;
   articleId: string;
-  /** The breadcrumb identity, and any chips that follow it. */
-  title: string;
+  /** Any chips that follow the title. */
   titleAdornment?: ReactNode;
   progress: { completed: number; total: number };
   /** The form's values: their save state, and what was published before a reopen. */
-  values: Pick<RunValues, 'values' | 'saving' | 'conflicted' | 'resumeDraftAfterConflict' | 'saveState' | 'lastSavedAt' | 'saveNow' | 'publishedBefore' | 'unkept' | 'keepPublished'>;
+  values: Pick<RunValues, 'values' | 'refused' | 'saving' | 'conflicted' | 'resumeDraftAfterConflict' | 'saveState' | 'lastSavedAt' | 'saveNow' | 'publishedBefore' | 'unkept' | 'keepPublished'>;
   ai: {
     pendingCount: number;
     canExtract: boolean;
@@ -177,7 +175,7 @@ export function RunScreenShell(props: RunScreenShellProps) {
         <RunHeader.Left>
           <RunHeader.MobileNav onOpen={toggleMobile} />
           <RunHeader.SidebarToggle pressed={!sidebarCollapsed} onToggle={toggleSidebar} />
-          <RunHeader.Breadcrumb onBack={worklist.exit} title={props.title} />
+          <RunHeader.Breadcrumb onBack={worklist.exit} title={worklist.currentArticle?.title ?? runDetail?.removed_duplicate?.title ?? ''} />
           {props.titleAdornment}
           {runDetail?.review_question_drift && (
             <ReviewQuestionDriftChip
@@ -267,11 +265,6 @@ export function RunScreenShell(props: RunScreenShellProps) {
 
   // The consensus stage has one surface: the resolve table (D6).
   const consensusInputs = lifecycle.inConsensusStage && runDetail ? props.consensus : null;
-  // The locked table shows what is stored. An answer the server refused stands beside it, as not saved.
-  const stored = currentValuesToValuesMap(consensusInputs ? runDetail?.current_values ?? [] : []);
-  const refused = Object.fromEntries(
-    Object.entries(consensusInputs ? values.values : {}).filter(([key, value]) => !sameAnswer(stored[key], value)),
-  );
   const placed = new Set(
     permissions.canResolveConflicts
       ? consensusInputs?.instances.flatMap((entry) =>
@@ -286,8 +279,7 @@ export function RunScreenShell(props: RunScreenShellProps) {
           summary={lifecycle.reviewers.summary}
           entityTypes={consensusInputs.entityTypes}
           instances={consensusInputs.instances}
-          formValues={stored}
-          refused={refused}
+          formValues={values.values}
           consensus={consensus}
           peersRevealed={!!runDetail.peers_revealed}
           reviewerLabelById={lifecycle.reviewers.profiles.labelById}
@@ -315,6 +307,7 @@ export function RunScreenShell(props: RunScreenShellProps) {
       showPeerIdentity={lifecycle.showPeerIdentity}
       forceReadOnly={!mayAnswer(runDetail, permissions.userRole)}
     >
+    <RefusedAnswersProvider value={values.refused}>
     <PublishedBeforeProvider
       value={{ before: values.publishedBefore, unkept: values.unkept, values: values.values, keep: values.keepPublished, busy: values.saving }}
     >
@@ -351,6 +344,7 @@ export function RunScreenShell(props: RunScreenShellProps) {
       }
     />
     </PublishedBeforeProvider>
+    </RefusedAnswersProvider>
     </RunEditabilityProvider>
   );
 }
