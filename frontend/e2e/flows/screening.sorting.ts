@@ -127,11 +127,11 @@ export function sortingTests() {
       await sorting.click();
       await unsortedRead;
       await expect(sortingOf(page)).toContainText("Random. Sorting is off.");
-      // The list had the next record ready, and that one stays; the one after it is of the starting order.
+      // Nobody has come to a record yet: Start opens the first of the list as it is now.
       await startButton(page).click();
-      await expect(recordTitle(page, learned[1].title)).toBeFocused();
-      await page.keyboard.press("j");
       await expect(recordTitle(page, queue[2].title)).toBeFocused();
+      await page.keyboard.press("j");
+      await expect(recordTitle(page, queue[3].title)).toBeFocused();
 
       await openTitleList(page, projectId);
       await expect(sorting).not.toBeChecked();
@@ -140,7 +140,7 @@ export function sortingTests() {
       await sortedAgain;
       await expect(sortingOf(page)).toContainText("Likely relevant first");
       await startButton(page).click();
-      for (const { title } of [queue[2], ...learned.slice(1, -3)]) {
+      for (const { title } of learned.slice(1, -2)) {
         await expect(recordTitle(page, title)).toBeFocused();
         await answerWith(page, "i");
       }
