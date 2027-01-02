@@ -47,6 +47,8 @@ export interface BackgroundJob {
   createdAt: number;
   startedAt?: number;
   completedAt?: number;
+  /** The person already has what this notification is about, so the bell does not count it. */
+  read?: boolean;
   metadata: Record<string, any>;
 }
 
