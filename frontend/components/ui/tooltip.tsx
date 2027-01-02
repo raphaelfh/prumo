@@ -34,7 +34,26 @@ function Tooltip(props: React.ComponentProps<typeof TooltipPrimitive.Root>) {
   return mounted ? root : <TooltipProvider>{root}</TooltipProvider>;
 }
 
-const TooltipTrigger = TooltipPrimitive.Trigger;
+/**
+ * A tooltip answers a hover or the keyboard. A focus the browser does not show, as one
+ * given back to the button when its dialog closes after a mouse click, opens none: it
+ * would stay until the next blur.
+ */
+const TooltipTrigger = React.forwardRef<
+  React.ElementRef<typeof TooltipPrimitive.Trigger>,
+  React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Trigger>
+>(({onFocus, ...props}, ref) => (
+  <TooltipPrimitive.Trigger
+    ref={ref}
+    onFocus={(event) => {
+      onFocus?.(event);
+      // Radix opens on every focus whose event is not prevented.
+      if (!event.target.matches(':focus-visible')) event.preventDefault();
+    }}
+    {...props}
+  />
+));
+TooltipTrigger.displayName = TooltipPrimitive.Trigger.displayName;
 
 const TooltipContent = React.forwardRef<
   React.ElementRef<typeof TooltipPrimitive.Content>,

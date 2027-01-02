@@ -35,7 +35,8 @@ describe('RunHeader.PrimaryAction', () => {
     const btn = screen.getByRole('button', { name: /Reconcile/ });
     expect(btn).toHaveAttribute('aria-disabled', 'true');
     expect(btn).toHaveAccessibleDescription('r');
-    btn.focus();
+    await userEvent.tab();
+    expect(btn).toHaveFocus();
     expect(await screen.findByRole('tooltip')).toHaveTextContent('r');
     await userEvent.click(btn);
     expect(onAdvance).toHaveBeenCalledOnce();
@@ -51,7 +52,8 @@ describe('RunHeader.PrimaryAction', () => {
       </RunHeader>,
     );
     const btn = screen.getByRole('button', { name: 'Finish extraction' });
-    btn.focus();
+    await userEvent.tab();
+    expect(btn).toHaveFocus();
     // Radix renders tooltip text twice (visible + a11y mirror) — assert ≥1.
     const matches = await screen.findAllByText('Finish extraction and open next');
     expect(matches.length).toBeGreaterThan(0);
