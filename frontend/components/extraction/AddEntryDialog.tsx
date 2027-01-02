@@ -19,7 +19,7 @@
  * Copy interpolates `{{noun}}` at each call site (B-8 D7); the key field's
  * label is DATA and is shown as-is.
  */
-import {useState, type FormEvent} from 'react';
+import {useEffect, useEffectEvent, useRef, useState, type FormEvent} from 'react';
 
 import {Alert, AlertDescription} from '@/components/ui/alert';
 import {Button} from '@/components/ui/button';
@@ -126,12 +126,17 @@ function ErrorAlert({error}: {error: string | null}) {
   );
 }
 
-/** An error that goes once a session that had ended is there again: what it says to do is done. */
-function ErrorUntilBack({error}: {error: string}) {
+/** An error that is dropped once a session that had ended is there again: what it says to do is done. */
+function ErrorUntilBack({error, onBack}: {error: string; onBack: () => void}) {
   const {session} = useAuth();
-  const [ended, setEnded] = useState(session === null);
-  if (!ended && session === null) setEnded(true);
-  return ended && session !== null ? null : <ErrorAlert error={error} />;
+  const isSignedOut = session === null;
+  const ended = useRef(isSignedOut);
+  const drop = useEffectEvent(onBack);
+  useEffect(() => {
+    if (isSignedOut) ended.current = true;
+    else if (ended.current) drop();
+  }, [isSignedOut]);
+  return <ErrorAlert error={error} />;
 }
 
 // =================== ADD ===================
@@ -364,7 +369,7 @@ export function RenameEntryDialog({
               </div>
             )}
 
-            {error && <ErrorUntilBack error={error} />}
+            {error && <ErrorUntilBack error={error} onBack={() => setError(null)} />}
             <SiblingChips keys={siblingKeys} />
           </DialogBody>
 

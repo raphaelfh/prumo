@@ -170,7 +170,13 @@ describe('RenameEntryDialog', () => {
     expect(await screen.findByText(signedOut)).toBeInTheDocument();
     act(() => session.setState({session: {}}));
     expect(screen.queryByText(signedOut)).toBeNull();
-    expect(screen.getByLabelText(/Model name/)).toHaveValue('CatBoost');
+    const key = screen.getByLabelText(/Model name/);
+    expect(key).toHaveValue('CatBoost');
+
+    await userEvent.clear(key);
+    await userEvent.type(key, 'lightgbm');
+    await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+    expect(screen.getByText('A model with this model name already exists')).toBeInTheDocument();
   });
 
   it('has no identity input on a keyless section and confirms a null key', async () => {
