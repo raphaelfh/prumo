@@ -7,7 +7,9 @@
  * A change of type on a question with answers is not blocked here: the
  * Publish review lists it and asks for a confirmation.
  */
+import {useLayoutEffect, useRef} from 'react';
 import {ChevronRight, Sparkles} from 'lucide-react';
+import {toast} from 'sonner';
 
 import {Input} from '@/components/ui/input';
 import {Switch} from '@/components/ui/switch';
@@ -19,7 +21,7 @@ import type {ExtractionFieldUpdate} from '@/types/extraction';
 import {AllowedUnitsList} from '../dialogs/AllowedUnitsList';
 import {AllowedValuesList} from '../dialogs/AllowedValuesList';
 import {AnalysisRoleControl} from './AnalysisRoleControl';
-import {typeChangeUpdates} from './fieldEdits';
+import {fitsType, typeChangeUpdates} from './fieldEdits';
 import {Label, RefusedSave} from './inspectorShared';
 import {
   FIELD_TYPE_OPTIONS,
@@ -94,7 +96,21 @@ export function FieldInspectorForm({
   moveDisabled: boolean;
   focusTarget: InspectorFocusTarget | null;
 }) {
-  const save = (updates: ExtractionFieldUpdate) => onSaveField(field, updates);
+  // A control that a new type took off the page saves what it held: by then the question has no such list.
+  const typeNow = useRef(field.fieldType);
+  useLayoutEffect(() => {
+    typeNow.current = field.fieldType;
+  }, [field.fieldType]);
+  const save = (updates: ExtractionFieldUpdate) => {
+    if (fitsType(typeNow.current, updates)) onSaveField(field, updates);
+    else {
+      toast.error(
+        t('templateConfig', 'changeNotSaved')
+          .replace('{{field}}', field.label)
+          .replace('{{reason}}', t('templateConfig', 'typeHasNoList')),
+      );
+    }
+  };
 
   const label = useCommitText(field.label, (next) => save({label: next}), {required: true});
   const key = useCommitText(field.key, (next) => onRenameKey(field, next), {required: true});

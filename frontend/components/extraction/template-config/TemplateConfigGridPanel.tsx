@@ -222,9 +222,9 @@ export function TemplateConfigGridPanel({
     });
 
   /** A question that was not added goes again, with what was changed in it. */
-  const addAgain = ({clientKey, sectionId, label, changes}: RefusedQuestion) => {
+  const addAgain = ({clientKey, sectionId, label, firstLabel, changes}: RefusedQuestion) => {
     dropRefusedQuestion(templateId, clientKey);
-    insertField(sectionId, label.trim(), changes);
+    insertField(sectionId, label.trim(), {changes, firstLabel});
   };
 
   const sessionReturns = useSessionReturns();
@@ -431,7 +431,7 @@ export function TemplateConfigGridPanel({
    */
   const saveFieldUpdates = (field: GridField, updates: ExtractionFieldUpdate) => {
     if (pendingRowIds.has(field.id)) void sendFieldEdits([{field, updates}]);
-    else void editFieldsWithUndo([{fieldId: field.id, updates}], field.label);
+    else editFieldsWithUndo([{fieldId: field.id, updates}], field.label);
   };
 
   const saveSectionUpdates: SectionPaneActions['onSaveSection'] = ({id, label}, changes) =>
@@ -440,7 +440,7 @@ export function TemplateConfigGridPanel({
   /** The API allows one per section: the old holder gives it up first. */
   const changeEntryKey = (section: GridSection, fieldId: string | null) => {
     const held = section.fields.find((field) => field.isEntityKey);
-    void editFieldsWithUndo(
+    editFieldsWithUndo(
       [
         ...(held ? [{fieldId: held.id, updates: {is_entity_key: false}}] : []),
         ...(fieldId ? [{fieldId, updates: {is_entity_key: true}}] : []),
@@ -658,7 +658,7 @@ export function TemplateConfigGridPanel({
                 sections={visibleSections}
                 selection={selection}
                 onSelect={setSelection}
-                onDeleteField={(field) => void deleteFieldWithUndo(field)}
+                onDeleteField={deleteFieldWithUndo}
                 onCommitField={handleCommitField}
                 onInsertField={insertField}
                 refused={{

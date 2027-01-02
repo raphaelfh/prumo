@@ -11,12 +11,11 @@
 import {useMutation} from '@tanstack/react-query';
 import {toast} from 'sonner';
 
+import {deleteRows} from '@/hooks/extraction/useFieldSaves';
 import {useTemplateConfigCaches} from '@/hooks/extraction/useTemplateRepublish';
 import {t} from '@/lib/copy';
-import {withoutField} from '@/lib/extraction/structureRows';
 import {deleteField} from '@/services/extractionFieldService';
 import {TemplateWriteRefusal} from '@/services/templateRefusals';
-import {forgetSavesOf} from '@/stores/templateSaves';
 
 interface DeleteArgs {
   fieldId: string;
@@ -26,18 +25,18 @@ export function useDeleteTemplateField(
   projectId: string | undefined,
   templateId: string | undefined,
 ) {
-  const {confirmStructure, invalidateStructure} = useTemplateConfigCaches(projectId, templateId);
+  const caches = useTemplateConfigCaches(projectId, templateId);
+  const {invalidateStructure} = caches;
 
   return useMutation<void, Error, DeleteArgs>({
     mutationFn: async ({fieldId}) => {
       if (!projectId || !templateId) {
         throw new Error('projectId and templateId are required');
       }
-      const result = await deleteField(projectId, templateId, fieldId);
+      const result = await deleteRows({templateId, ...caches}, fieldId, () =>
+        deleteField(projectId, templateId, fieldId),
+      );
       if (!result.ok) throw result.error;
-      // An edit of it that was refused has nothing left to be saved to.
-      forgetSavesOf(templateId, new Set([fieldId]));
-      await confirmStructure((rows) => withoutField(rows, fieldId));
     },
     onSuccess: () => {
       toast.success(t('extraction', 'fieldRemovedSuccess'));

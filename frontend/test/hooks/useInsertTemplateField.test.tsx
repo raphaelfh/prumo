@@ -392,7 +392,9 @@ describe('useInsertTemplateField — failure paths', () => {
       baseSortOrder: 0,
     });
     await waitFor(() => expect(onDrained).toHaveBeenCalledTimes(1));
-    expect(refused.result.current).toEqual([{clientKey, sectionId: 'sec', label: 'Peso', changes: {}, reason: 'boom'}]);
+    expect(refused.result.current).toEqual([
+      {clientKey, sectionId: 'sec', label: 'Peso', firstLabel: 'Peso', changes: {}, reason: 'boom'},
+    ]);
   });
 
   it('without a connection it says only that: nobody knows whether the question was added', async () => {

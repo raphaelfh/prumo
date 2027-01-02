@@ -12,7 +12,7 @@ vi.mock('@/services/extractionFieldService', () => ({
 
 const invalidateStructure = vi.fn();
 vi.mock('@/hooks/extraction/useTemplateRepublish', () => ({
-  useTemplateConfigCaches: () => ({invalidateStructure, confirmStructure: async () => {}}),
+  useTemplateConfigCaches: () => ({invalidateStructure, confirmStructure: async () => {}, isListed: () => true}),
 }));
 
 vi.mock('sonner', () => ({toast: {error: vi.fn(), success: vi.fn()}}));

@@ -31,7 +31,7 @@
 import {useState} from 'react';
 import {toast} from 'sonner';
 
-import {dropRewritten, keepRefusedEdit, savesSent} from '@/hooks/extraction/useFieldSaves';
+import {dropRewritten, keepRefusedEdit, savesSent, wasDeleted} from '@/hooks/extraction/useFieldSaves';
 import {
   useTemplateConfigCaches,
   type TemplateConfigCaches,
@@ -48,6 +48,7 @@ import {
   savesAccount,
   trackTemplateWrite,
   withChanges,
+  type RefusedQuestion,
 } from '@/stores/templateSaves';
 import {
   ExtractionFieldSchema,
@@ -60,6 +61,8 @@ export interface EnqueueInsertArgs {
   entityTypeId: string;
   /** Trimmed, non-empty label from the ghost editor. */
   label: string;
+  /** The label of its first try, when it is sent again. */
+  firstLabel?: string;
   /** Field names already COMMITTED in the section (fetched rows). Names
    * queued this session are tracked by the queue itself (rule 4). */
   existingNames: readonly string[];
@@ -103,10 +106,13 @@ interface SessionDeps {
   account: number;
   confirmStructure: TemplateConfigCaches['confirmStructure'];
   invalidateStructure: TemplateConfigCaches['invalidateStructure'];
+  isListed: TemplateConfigCaches['isListed'];
   onConfirmed: UseInsertTemplateFieldArgs['onConfirmed'];
   onFailed: UseInsertTemplateFieldArgs['onFailed'];
   onDrained: UseInsertTemplateFieldArgs['onDrained'];
 }
+
+type AskedQuestion = Pick<RefusedQuestion, 'sectionId' | 'label' | 'firstLabel'>;
 
 interface QueueSession {
   /** Refreshed on every enqueue so late confirmations use live callbacks. */
@@ -116,11 +122,10 @@ interface QueueSession {
   taskErrorToastShown: boolean;
   /** Names queued or committed this session, per section (rule 4). */
   takenNames: Map<string, Set<string>>;
-  /** Which section each queued insert targets — a key EDIT on a
-   * still-pending row must land in that section's takenNames (rule 4). */
-  sectionByClientKey: Map<string, string>;
-  /** What each queued question was called: names it if an edit is refused. */
-  labelByClientKey: Map<string, string>;
+  /** What each queued insert asked for: its section (a key EDIT on a
+   * still-pending row must land in that section's takenNames, rule 4) and
+   * its name, for what is said and kept when it is refused. */
+  askedByClientKey: Map<string, AskedQuestion>;
   /** What was changed in it since: it waits with the question if that is refused. */
   changesByClientKey: Map<string, ExtractionFieldUpdate>;
   /** Committed max sort_order per section, frozen at first enqueue. */
@@ -136,6 +141,8 @@ interface QueueSession {
 let session: QueueSession | null = null;
 let queueTail: Promise<void> = Promise.resolve();
 let clientKeySeq = 0;
+/** Resolves once every new question sent so far has its answer, and the list shows it. */
+export const questionsSent = (): Promise<void> => queueTail;
 
 function ensureSession(deps: SessionDeps): QueueSession {
   // A queue left behind by another account ends by itself, sending nothing.
@@ -147,8 +154,7 @@ function ensureSession(deps: SessionDeps): QueueSession {
     deps,
     taskErrorToastShown: false,
     takenNames: new Map(),
-    sectionByClientKey: new Map(),
-    labelByClientKey: new Map(),
+    askedByClientKey: new Map(),
     changesByClientKey: new Map(),
     sortBase: new Map(),
     committedCount: new Map(),
@@ -180,11 +186,11 @@ function failTask(s: QueueSession, clientKey: string | null, error: unknown): vo
 
 /** The question is not in the form: its text stays, with the reason, until the person is done with it. */
 function refuseInsert(s: QueueSession, clientKey: string, reason: string): void {
-  const sectionId = s.sectionByClientKey.get(clientKey);
-  const label = s.labelByClientKey.get(clientKey);
-  const {templateId, account, onFailed} = s.deps;
-  if (sectionId && label && account === savesAccount()) {
-    const question = {clientKey, sectionId, label, changes: {}, reason};
+  const asked = s.askedByClientKey.get(clientKey);
+  const {templateId, account, isListed, onFailed} = s.deps;
+  // With its section deleted, there is no row left to show it in.
+  if (asked && account === savesAccount() && isListed(asked.sectionId)) {
+    const question = {clientKey, ...asked, changes: {}, reason};
     keepRefusedQuestion(templateId, withChanges(question, s.changesByClientKey.get(clientKey) ?? {}));
   }
   onFailed(clientKey);
@@ -220,12 +226,15 @@ async function finishTask(s: QueueSession): Promise<void> {
 async function runInsert(
   s: QueueSession,
   clientKey: string,
-  entityTypeId: string,
+  {sectionId: entityTypeId, label, firstLabel}: AskedQuestion,
   name: string,
-  label: string,
 ): Promise<void> {
-  const {projectId, templateId, account} = s.deps;
+  const {projectId, templateId, account, isListed} = s.deps;
   if (account !== savesAccount()) return;
+  if (!isListed(entityTypeId)) {
+    s.deps.onFailed(clientKey);
+    return;
+  }
 
   // Rule 3: dequeue-time sort_order — the frozen committed base plus
   // every insert this session already landed in the section.
@@ -267,11 +276,12 @@ async function runInsert(
     sort_order: zodResult.data.sort_order,
   };
 
-  const result = await insertField(projectId, templateId, newField);
+  const result = await insertField(projectId, templateId, newField, firstLabel);
   if (!result.ok) {
     console.error('[useInsertTemplateField] insert failed:', result.error);
     const isNoManager = result.error instanceof ApiError && result.error.status === 403;
-    const reason = isNoManager ? t('extraction', 'errors_noPermissionAddField') : result.error.message;
+    let reason = isNoManager ? t('extraction', 'errors_noPermissionAddField') : result.error.message;
+    if (await wasDeleted(s.deps, entityTypeId, result.error)) reason = t('templateConfig', 'sectionGone');
     // Without an answer nobody knows whether it was added: another try finds it if it was.
     toast.error(
       isNoConnection(result.error)
@@ -285,6 +295,8 @@ async function runInsert(
   s.committedCount.set(entityTypeId, (s.committedCount.get(entityTypeId) ?? 0) + 1);
   s.rowByClientKey.set(clientKey, result.data);
   s.deps.onConfirmed(clientKey, result.data);
+  // An earlier try had arrived, and its question still has the label it was sent with.
+  if (label !== firstLabel && result.data.label !== label) await runUpdate(s, clientKey, {label});
 }
 
 async function runUpdate(
@@ -294,10 +306,10 @@ async function runUpdate(
 ): Promise<void> {
   const row = s.rowByClientKey.get(clientKey);
   if (!row) return; // its insert was refused: the edit waits with the question
-  const {projectId, templateId, account} = s.deps;
+  const {projectId, templateId, account, isListed, confirmStructure} = s.deps;
   // The other half of the same choice may be on its way for a question that is there already.
   await savesSent();
-  if (account !== savesAccount()) return;
+  if (account !== savesAccount() || !isListed(row.entity_type_id)) return;
   const result = await updateField(projectId, templateId, row.id, updates);
   if (result.ok) {
     s.rowByClientKey.set(clientKey, {...row, ...updates});
@@ -305,8 +317,10 @@ async function runUpdate(
   } else {
     console.error('[useInsertTemplateField] pending-row update failed:', result.error);
     // The row exists by now: its refused edit waits under its real id.
-    const label = updates.label ?? s.labelByClientKey.get(clientKey) ?? '';
-    keepRefusedEdit({templateId, account}, {rowId: row.id, label}, updates, result.error.message);
+    // The list may not show it yet, and what waits for a question the list lacks is forgotten.
+    await confirmStructure((rows) => withNewFields(rows, [row]));
+    const label = updates.label ?? s.askedByClientKey.get(clientKey)?.label ?? '';
+    await keepRefusedEdit(s.deps, {rowId: row.id, label}, updates, result.error);
   }
 }
 
@@ -325,10 +339,10 @@ function enqueueInsertTask(args: EnqueueInsertArgs, deps: SessionDeps): Enqueued
   taken.add(name);
   clientKeySeq += 1;
   const clientKey = `pending-field-${clientKeySeq}`;
-  s.sectionByClientKey.set(clientKey, args.entityTypeId);
-  const {entityTypeId, label} = args;
-  s.labelByClientKey.set(clientKey, label);
-  enqueueTask(s, clientKey, () => runInsert(s, clientKey, entityTypeId, name, label));
+  const {entityTypeId: sectionId, label, firstLabel = label} = args;
+  const asked = {sectionId, label, firstLabel};
+  s.askedByClientKey.set(clientKey, asked);
+  enqueueTask(s, clientKey, () => runInsert(s, clientKey, asked, name));
   return {clientKey, name};
 }
 
@@ -348,7 +362,7 @@ function enqueueUpdateTask(
   // must suffix against the NEW name too (rule 4). The old name stays
   // taken — reusing it mid-session risks a silent duplicate.
   if (typeof updates.name === 'string') {
-    const sectionId = s.sectionByClientKey.get(clientKey);
+    const sectionId = s.askedByClientKey.get(clientKey)?.sectionId;
     if (sectionId) s.takenNames.get(sectionId)?.add(updates.name);
   }
   // Rule 5: same FIFO as the inserts — the update runs BEHIND the insert
@@ -374,7 +388,7 @@ export function resetTemplateFieldInsertQueueForTests(): void {
 // ---------------------------------------------------------------------------
 
 export function useInsertTemplateField(args: UseInsertTemplateFieldArgs) {
-  const {confirmStructure, invalidateStructure} = useTemplateConfigCaches(
+  const {confirmStructure, invalidateStructure, isListed} = useTemplateConfigCaches(
     args.projectId,
     args.templateId,
   );
@@ -386,6 +400,7 @@ export function useInsertTemplateField(args: UseInsertTemplateFieldArgs) {
     account,
     confirmStructure,
     invalidateStructure,
+    isListed,
     onConfirmed: args.onConfirmed,
     onFailed: args.onFailed,
     onDrained: args.onDrained,

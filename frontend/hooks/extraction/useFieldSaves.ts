@@ -6,38 +6,45 @@
  * (`withFieldSaves`) and stays until the list holds it: what the server took is
  * written into the list, so a read that fails afterwards takes nothing away. A
  * refused edit stays too, named in a message, until the person tries again,
- * undoes it or writes over it.
+ * undoes it or writes over it. A delete takes its turn here too: what was typed
+ * before it is saved first, and no edit of what it took is kept or sent.
  *
  * Edits are draft edits: nothing here publishes.
  */
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {toast} from 'sonner';
 
 import {
   useTemplateConfigCaches,
   type TemplateConfigCaches,
 } from '@/hooks/extraction/useTemplateRepublish';
+import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
-import {withFieldChange, withSectionChange} from '@/lib/extraction/structureRows';
+import type {ErrorResult} from '@/lib/error-utils';
+import {rowsUnder, withFieldChange, withoutRows, withSectionChange} from '@/lib/extraction/structureRows';
 import {updateField} from '@/services/extractionFieldService';
 import {updateSection, type UpdateSectionChanges} from '@/services/templateService';
 import {
   fieldSaves,
+  forgetSavesOf,
   savesAccount,
   setFieldSaves,
   trackTemplateWrite,
   useFieldSaveList,
+  useRefusedQuestions,
   type FieldSave,
   type RowEdit,
 } from '@/stores/templateSaves';
 import type {ExtractionFieldUpdate} from '@/types/extraction';
 
-interface SaveContext extends Pick<TemplateConfigCaches, 'confirmStructure' | 'invalidateStructure'> {
+interface SaveContext extends Pick<TemplateConfigCaches, 'confirmStructure' | 'invalidateStructure' | 'isListed'> {
   projectId: string;
   templateId: string;
   /** Whose form this is (`savesAccount`): nothing typed in it is sent or kept for another person. */
   account: number;
 }
+
+type ListContext = Pick<SaveContext, 'templateId' | 'invalidateStructure' | 'isListed'>;
 
 /** The question or section an edit belongs to. */
 export type EditedRow = Pick<RowEdit, 'rowId' | 'label'>;
@@ -101,14 +108,24 @@ const write = ({projectId, templateId}: SaveContext, save: FieldSave) =>
     ? updateSection(projectId, templateId, save.rowId, save.updates)
     : updateField(projectId, templateId, save.rowId, save.updates);
 
+/** Whether the server refused because the row is gone: somebody else deleted it, and the list read again lacks it. */
+export async function wasDeleted(
+  {invalidateStructure, isListed}: Pick<TemplateConfigCaches, 'invalidateStructure' | 'isListed'>,
+  rowId: string,
+  error: Error,
+): Promise<boolean> {
+  if (!(error instanceof ApiError && error.status === 404)) return false;
+  await invalidateStructure();
+  return !isListed(rowId);
+}
+
 /** Resolves true once the server holds the edit. */
 function send(context: SaveContext, save: FieldSave): Promise<boolean> {
-  const {templateId, account, confirmStructure} = context;
+  const {templateId, confirmStructure} = context;
   const sent = trackTemplateWrite(templateId, async () => {
     await queue;
-    if (account !== savesAccount()) return false;
-    // An earlier edit of the same choice was refused, and this one with it.
-    if (fieldSaves(templateId).some(({id, status}) => id === save.id && status === 'failed')) return false;
+    // Refused with an earlier edit of the same choice, or forgotten with its row or its account.
+    if (!fieldSaves(templateId).some(({id, status}) => id === save.id && status === 'saving')) return false;
     const result = await write(context, save);
     if (result.ok) {
       await confirmStructure((rows) =>
@@ -119,7 +136,7 @@ function send(context: SaveContext, save: FieldSave): Promise<boolean> {
       markSaved(templateId, save.id);
       return true;
     }
-    refuse(templateId, save, result.error.message);
+    await refuseFor(context, save, result.error);
     return false;
   });
   queue = sent;
@@ -130,8 +147,36 @@ function send(context: SaveContext, save: FieldSave): Promise<boolean> {
 const sendAll = async (context: SaveContext, saves: readonly FieldSave[]): Promise<boolean> =>
   (await Promise.all(saves.map((save) => send(context, save)))).every(Boolean);
 
+/** Deletes a question, or a section with all that goes with it, behind the edits made before. */
+export function deleteRows(
+  {
+    templateId,
+    confirmStructure,
+    readStructure,
+  }: {templateId: string} & Pick<TemplateConfigCaches, 'confirmStructure' | 'readStructure'>,
+  rowId: string,
+  send: () => Promise<ErrorResult<void>>,
+): Promise<ErrorResult<void>> {
+  const account = savesAccount();
+  const sent = trackTemplateWrite(templateId, async (): Promise<ErrorResult<void>> => {
+    await queue;
+    if (account !== savesAccount()) return {ok: false, error: new Error(t('common', 'errors_authRequired'))};
+    const result = await send();
+    if (!result.ok) return result;
+    const gone = rowsUnder(readStructure() ?? [], rowId);
+    await confirmStructure((rows) => withoutRows(rows, gone));
+    forgetSavesOf(templateId, gone);
+    return result;
+  });
+  queue = sent;
+  return sent;
+}
+
 const refusedOf = (templateId: string, choice: number): FieldSave[] =>
   fieldSaves(templateId).filter((save) => save.choice === choice && save.status === 'failed');
+
+const notSaved = (label: string, reason: string): string =>
+  t('templateConfig', 'changeNotSaved').replace('{{field}}', label).replace('{{reason}}', reason);
 
 /** Keeps the edit with the reason, and what was to follow it in the same choice. */
 function refuse(templateId: string, {id, choice}: FieldSave, reason: string): void {
@@ -151,23 +196,51 @@ function refuse(templateId: string, {id, choice}: FieldSave, reason: string): vo
   setFieldSaves(templateId, next);
   // None: written over, or forgotten meanwhile, with its row or its account.
   if (kept.length === 0) return;
-  toast.error(
-    t('templateConfig', 'changeNotSaved')
-      .replace('{{field}}', kept[0].label)
-      .replace('{{reason}}', reason),
-  );
+  toast.error(notSaved(kept[0].label, reason));
+}
+
+/** Says why the server refused the edit, and keeps it, unless its row is gone. */
+async function refuseFor(context: ListContext, save: FieldSave, error: Error): Promise<void> {
+  const isGone = await wasDeleted(context, save.rowId, error);
+  refuse(context.templateId, save, isGone ? t('templateConfig', 'questionGone') : error.message);
+  if (isGone) forgetSavesOf(context.templateId, new Set([save.rowId]));
 }
 
 /** Keeps an edit another path could not save (a new question's, by the insert queue). */
-export function keepRefusedEdit(
-  {templateId, account}: Pick<SaveContext, 'templateId' | 'account'>,
+export async function keepRefusedEdit(
+  context: ListContext & Pick<SaveContext, 'account'>,
   question: EditedRow,
   updates: ExtractionFieldUpdate,
-  reason: string,
-): void {
-  if (account === savesAccount()) {
-    refuse(templateId, addSave(templateId, {kind: 'question', ...question, updates}), reason);
-  }
+  error: Error,
+): Promise<void> {
+  if (context.account !== savesAccount()) return;
+  await refuseFor(context, addSave(context.templateId, {kind: 'question', ...question, updates}), error);
+}
+
+/**
+ * What was refused waits for the person in the row of its question or section. Once the list lacks that row
+ * nobody can settle it there: it is forgotten, and a message says so. An edit on its way gets its own answer.
+ */
+export function useForgetDeleted(templateId: string, isListed: TemplateConfigCaches['isListed']): void {
+  const saves = useFieldSaveList(templateId);
+  const questions = useRefusedQuestions(templateId);
+  // After every render: a new list, or a new refusal, is one.
+  useEffect(() => {
+    const gone = [
+      ...saves
+        .filter(({status}) => status === 'failed')
+        .map(({rowId, label}) => ({rowId, message: notSaved(label, t('templateConfig', 'questionGone'))})),
+      ...questions.map(({sectionId, label}) => ({
+        rowId: sectionId,
+        message: t('templateConfig', 'questionNotAdded')
+          .replace('{{field}}', label)
+          .replace('{{reason}}', t('templateConfig', 'sectionGone')),
+      })),
+    ].filter(({rowId}) => !isListed(rowId));
+    if (gone.length === 0) return;
+    for (const message of new Set(gone.map((one) => one.message))) toast.error(message);
+    forgetSavesOf(templateId, new Set(gone.map(({rowId}) => rowId)));
+  });
 }
 
 export interface FieldSaves {
@@ -181,12 +254,14 @@ export interface FieldSaves {
 }
 
 export function useFieldSaves(projectId: string, templateId: string): FieldSaves {
-  const {confirmStructure, invalidateStructure} = useTemplateConfigCaches(projectId, templateId);
+  const {confirmStructure, invalidateStructure, isListed} = useTemplateConfigCaches(projectId, templateId);
   const saves = useFieldSaveList(templateId);
   const [account] = useState(savesAccount);
-  const context = {projectId, templateId, account, confirmStructure, invalidateStructure};
-  const keepAndSend = async (edits: readonly RowEdit[]) => {
-    if (account !== savesAccount()) return false;
+  const context = {projectId, templateId, account, confirmStructure, invalidateStructure, isListed};
+  const keepAndSend = async (made: readonly RowEdit[]) => {
+    // A control that goes with its deleted question saves what it held: there is nothing left to save it to.
+    const edits = made.filter(({rowId}) => isListed(rowId));
+    if (account !== savesAccount() || edits.length === 0) return false;
     const choice = lastId + 1;
     return sendAll(context, edits.map((edit) => addSave(templateId, edit, choice)));
   };

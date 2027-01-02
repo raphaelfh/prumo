@@ -134,6 +134,8 @@ beforeEach(() => {
   } as never);
   vi.mocked(useTemplateConfigCaches).mockReturnValue({
     confirmStructure: async () => undefined,
+    readStructure: () => undefined,
+    isListed: () => true,
     invalidateStructure: vi.fn(async () => {}),
     invalidateAll: vi.fn(async () => {}),
     invalidateAfterImport: vi.fn(async () => {}),

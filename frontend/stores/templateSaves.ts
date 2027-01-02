@@ -36,6 +36,8 @@ export interface RefusedQuestion {
   clientKey: string;
   sectionId: string;
   label: string;
+  /** The label of its first try, which may have arrived: the next one is recognised by it. */
+  firstLabel: string;
   /** What was changed in it since it was named. */
   changes: ExtractionFieldUpdate;
   reason: string;

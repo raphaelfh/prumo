@@ -47,16 +47,19 @@ function toExtractionField(row: TemplateFieldRead): ExtractionField {
 /**
  * Create a field in a section of the template and return the created
  * row. A name taken in the section is refused (`templateRefusals`).
+ * `firstLabel` is the label it was first sent with, when that got no answer
+ * and the person changed it since: it is the same question.
  */
 export function insertField(
   projectId: string,
   templateId: string,
   newField: ExtractionFieldInsert,
+  firstLabel = newField.label,
 ): Promise<ErrorResult<ExtractionField>> {
   return toResult(async () => {
     // The name is made from the label and the list, which may show the first try by now.
     const {name: _name, sort_order: _position, ...same} = newField;
-    const row = await createOnce<TemplateFieldRead>({templateId, field: same}, (requestId) => [
+    const row = await createOnce<TemplateFieldRead>({templateId, field: {...same, label: firstLabel}}, (requestId) => [
       `/api/v1/projects/${projectId}/templates/${templateId}/fields`,
       {...newField, request_id: requestId},
     ]).catch(rethrowTemplateRefusal);

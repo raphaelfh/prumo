@@ -8,12 +8,13 @@ import {isNoConnection} from '@/lib/error-utils';
 /** A connection that drops for a moment is back by then. */
 const AGAIN_MS = 700;
 
-/** For a request that changes nothing the second time. */
-export async function sendRepeatable<T>(endpoint: string, options: ApiRequestOptions): Promise<T> {
+/** For a request that changes nothing the second time. `onLost`: no answer came to the first. */
+export async function sendRepeatable<T>(endpoint: string, options: ApiRequestOptions, onLost?: () => void): Promise<T> {
   try {
     return await apiClient<T>(endpoint, options);
   } catch (error) {
     if (!isNoConnection(error)) throw error;
+    onLost?.();
     await new Promise((resolve) => setTimeout(resolve, AGAIN_MS));
     return apiClient<T>(endpoint, options);
   }
@@ -22,7 +23,7 @@ export async function sendRepeatable<T>(endpoint: string, options: ApiRequestOpt
 /** The creates that got no answer, each with the id it was sent with: the same one is asked for again. */
 const unanswered = new Map<string, string>();
 
-/** Whether the server said no: then nothing was made, and the next try is a new one. */
+/** Whether the server said no: then this try made nothing. */
 const isRefusal = (error: unknown): boolean => {
   const {status} = (error ?? {}) as {status?: unknown};
   return typeof status === 'number' && status >= 400 && status < 500 && status !== 408;
@@ -30,19 +31,22 @@ const isRefusal = (error: unknown): boolean => {
 
 /**
  * Creates one thing, once: `send` gets the request's id, and a retry after a lost answer, by itself here or
- * by the person later, has the same one. `same` is what the person asked for, without what is derived from
- * the list (a name made unique, a position), which may have moved since.
+ * by the person later, has the same one, also when the server said no in between. `same` is what the person
+ * asked for, without what is derived from the list (a name made unique, a position), which may have moved since.
  */
 export async function createOnce<T>(same: object, send: (requestId: string) => [string, object]): Promise<T> {
   const key = JSON.stringify(same);
   const requestId = unanswered.get(key) ?? crypto.randomUUID();
+  let mayExist = unanswered.has(key);
   // Kept only between tries: two alike on their way at once are two things.
   unanswered.delete(key);
   const [endpoint, body] = send(requestId);
   try {
-    return await sendRepeatable<T>(endpoint, {method: 'POST', body});
+    return await sendRepeatable<T>(endpoint, {method: 'POST', body}, () => {
+      mayExist = true;
+    });
   } catch (error) {
-    if (!isRefusal(error)) unanswered.set(key, requestId);
+    if (mayExist || !isRefusal(error)) unanswered.set(key, requestId);
     throw error;
   }
 }

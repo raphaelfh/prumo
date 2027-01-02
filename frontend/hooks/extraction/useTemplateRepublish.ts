@@ -19,6 +19,7 @@ import {useQueryClient} from '@tanstack/react-query';
 import {toast} from 'sonner';
 import {t} from '@/lib/copy';
 import {isNoConnection} from '@/lib/error-utils';
+import {hasRow} from '@/lib/extraction/structureRows';
 import type {TemplateEntityTypeWithFields} from '@/hooks/extraction/useTemplateEntityTypes';
 import {runsKeys} from '@/hooks/runs/types';
 import {
@@ -112,6 +113,16 @@ export function useTemplateConfigCaches(
     queryClient.setQueryData<TemplateEntityTypeWithFields[]>(queryKey, (rows) => rows && change(rows));
   };
 
+  /** The list as it stands; undefined while there is none. */
+  const readStructure = (): TemplateEntityTypeWithFields[] | undefined =>
+    templateId ? queryClient.getQueryData(templateEntityTypesKeys.byTemplate(templateId)) : undefined;
+
+  /** False once the list says that the form has this question or section no more. */
+  const isListed = (rowId: string): boolean => {
+    const rows = readStructure();
+    return !rows || hasRow(rows, rowId);
+  };
+
   /** After a config edit: the grid + the Draft chip re-read. */
   const invalidateStructure = async (): Promise<void> => {
     if (!projectId || !templateId) return;
@@ -186,6 +197,8 @@ export function useTemplateConfigCaches(
 
   return {
     confirmStructure,
+    readStructure,
+    isListed,
     invalidateStructure,
     invalidateAll,
     invalidateAfterDiscard,

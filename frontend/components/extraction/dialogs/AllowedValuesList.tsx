@@ -2,7 +2,7 @@
  * Editor for a select field's options (`{value, label}`).
  *
  * - Add: the trimmed input becomes both the label and the stored value, on
- *   Enter, on the + button, or when the input is left with text in it.
+ *   Enter, on the + button, or when both are left with text in the input.
  * - Rename: click a label to edit it inline; Enter or blur commits, Escape
  *   cancels, and Enter or Escape hands focus back to the label. Only the label
  *   changes, so recorded answers (which store the value) stay attached.
@@ -17,7 +17,7 @@ import {Input} from '@/components/ui/input';
 import {IconButton} from '@/components/patterns/IconButton';
 import {Badge} from '@/components/ui/badge';
 import {GripVertical, Plus, X} from 'lucide-react';
-import {useTypedCell} from '@/components/extraction/template-config/useTypedCell';
+import {useAddBox, useTypedCell} from '@/components/extraction/template-config/useTypedCell';
 import {cn} from '@/lib/utils';
 import {t} from '@/lib/copy';
 import type {OptionItem} from '@/lib/extraction/options';
@@ -205,7 +205,6 @@ export function AllowedValuesList({
   showReorder = false,
   autoFocusInput = false,
 }: AllowedValuesListProps) {
-  const listRef = useRef<HTMLDivElement>(null);
   const [inputValue, setInputValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [edit, setEditState] = useState<LabelEdit | null>(null);
@@ -276,8 +275,7 @@ export function AllowedValuesList({
     return true;
   };
 
-  const isTyped = inputValue.trim() !== '';
-  const newOption = useTypedCell(isTyped, handleAdd);
+  const addBox = useAddBox(inputValue, handleAdd);
   const wasLabel = options.find((option) => option.value === edit?.value)?.label;
   const rename = useTypedCell(edit !== null && edit.draft.trim() !== wasLabel, () => void commitEdit());
 
@@ -315,9 +313,10 @@ export function AllowedValuesList({
   });
 
   return (
-    <div className="space-y-3" ref={listRef}>
+    <div className="space-y-3">
         {/* Input to add */}
-      <div className="flex gap-2">
+      {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- it hears the focus leave it, and is no control */}
+      <div className="flex gap-2" onBlur={addBox.onBlur}>
         <div className="flex-1">
           <Input
             value={inputValue}
@@ -327,10 +326,6 @@ export function AllowedValuesList({
               setError(null);
             }}
             onKeyDown={handleKeyDown}
-            // Typed and left: it was meant. The + button adds it itself.
-            onBlur={(e) => {
-              if (isTyped && !listRef.current?.contains(e.relatedTarget)) newOption.onBlur(e);
-            }}
             maxLength={100}
             aria-label={t('extraction', 'optionAdd')}
             placeholder={t('extraction', 'placeholderOptions')}

@@ -130,7 +130,7 @@ describe('useRunWorklist with an edit that is not saved', () => {
   it('asks before the article changes, and stays', async () => {
     const {result} = setup('');
     await waitFor(() => expect(result.current.wl.articles).toHaveLength(2));
-    act(() => useLeaveGuardStore.setState({pages: [{stays: () => false, confirmed: () => undefined, canSave: () => false, save: async () => 'failed', savesItself: () => false}]}));
+    act(() => useLeaveGuardStore.setState({pages: [{stays: () => false, confirmed: () => undefined, canSave: () => false, save: async () => 'failed', savesItself: () => false, savesAsItGoes: () => false}]}));
     act(() => result.current.wl.goToArticle('a3'));
     expect(useLeaveGuardStore.getState().waiting?.to).toBe('/projects/p1/extraction/a3');
     act(() => useLeaveGuardStore.setState({waiting: null}));

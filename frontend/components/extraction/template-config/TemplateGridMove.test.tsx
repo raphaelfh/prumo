@@ -403,6 +403,8 @@ beforeEach(() => {
   } as unknown as ReturnType<typeof useReorderTemplateFields>);
   vi.mocked(useTemplateConfigCaches).mockReturnValue({
     confirmStructure: async () => undefined,
+    readStructure: () => undefined,
+    isListed: () => true,
     invalidateStructure: vi.fn(async () => undefined),
     invalidateAll: vi.fn(async () => undefined),
     invalidateAfterDiscard: vi.fn(async () => undefined),
@@ -592,6 +594,8 @@ describe('TemplateConfigGridPanel — moveFieldTo dispatcher', () => {
     const invalidateStructure = vi.fn(async () => undefined);
     vi.mocked(useTemplateConfigCaches).mockReturnValue({
       confirmStructure: async () => undefined,
+      readStructure: () => undefined,
+      isListed: () => true,
       invalidateStructure,
       invalidateAll: vi.fn(async () => undefined),
       invalidateAfterDiscard: vi.fn(async () => undefined),

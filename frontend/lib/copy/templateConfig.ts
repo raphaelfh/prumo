@@ -67,6 +67,10 @@ export const templateConfig = {
   changeNotSaved: 'Your change to “{{field}}” was not saved. {{reason}}',
   changeNotSavedBody: 'Your last change here is not saved. {{reason}}',
   changeNotSavedMark: 'Not saved',
+  // Why it was not: deleted meanwhile by somebody else, or given another type.
+  questionGone: 'It is no longer in the form.',
+  sectionGone: 'Its section is no longer in the form.',
+  typeHasNoList: 'The type of the question changed meanwhile.',
   changeTryAgain: 'Try again',
   questionDrop: 'Remove this question',
   changeUndo: 'Undo change',
