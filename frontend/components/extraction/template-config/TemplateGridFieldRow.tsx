@@ -251,7 +251,8 @@ export function FieldRow({
           >
             <span
               className={cn(
-                'truncate',
+                // A finger opens no tooltip: on touch the whole name stands in the row.
+                'truncate [@media(pointer:coarse)]:py-1.5 [@media(pointer:coarse)]:whitespace-normal [@media(pointer:coarse)]:wrap-break-word',
                 (field.isRequired || selected) && 'font-medium',
                 selected && 'text-foreground',
               )}
@@ -406,9 +407,13 @@ export function FieldRow({
           data-cell-row={rowId}
           data-cell-cols="sparkle"
           tabIndex={rovingTabIndex(focus, rowId, ['sparkle'])}
-          icon={field.hasAiInstruction ? (
-            <Sparkles className="text-primary" aria-hidden />
-          ) : null}
+          icon={
+            <Sparkles
+              // With nothing written the button shows itself by its hover. Touch has none, so there it is faint.
+              className={field.hasAiInstruction ? 'text-primary' : 'hidden text-muted-foreground/50 [@media(pointer:coarse)]:block'}
+              aria-hidden
+            />
+          }
         />
       </td>
       <td

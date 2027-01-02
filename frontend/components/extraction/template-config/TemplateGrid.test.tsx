@@ -153,6 +153,15 @@ describe('TemplateGrid accessibility', () => {
     }
   });
 
+  it('on touch the whole name of a question stands in its row, and no button is blank', () => {
+    renderGrid();
+    expect(screen.getByText('Study design')).toHaveClass('[@media(pointer:coarse)]:whitespace-normal');
+    expect(screen.getByRole('button', {name: /gridAiCellAria/}).querySelector('svg')).toHaveClass(
+      'hidden',
+      '[@media(pointer:coarse)]:block',
+    );
+  });
+
   it('follows focus back to the trigger when the row menu closes', async () => {
     const {container, onEscapeEscalate} = renderGrid();
     const trigger = screen.getByRole('button', {name: /actionsForFieldAria/});
