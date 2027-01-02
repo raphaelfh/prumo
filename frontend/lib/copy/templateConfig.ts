@@ -234,6 +234,8 @@ export const templateConfig = {
     'Nothing had changed, so no new version was created and your note was not saved.',
   errors_publishDrifted:
     'These changes moved while you were reviewing them. The list has been reloaded — check it and confirm again.',
+  errors_publishNoAnswer:
+    'No answer came back. The form may have been published: look at its version before you publish again.',
   errors_publishMissingAck: 'Not published: first confirm every change that affects work already recorded.',
   errors_publishNoOptions:
     'Not published: these choice questions have no options: {{fields}}. Add their options, or change their type.',

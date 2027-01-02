@@ -9,7 +9,7 @@ vi.mock('@/services/templateService', async () => {
   return templateServiceMock();
 });
 vi.mock('sonner', () => ({
-  toast: Object.assign(vi.fn(), {error: vi.fn(), success: vi.fn(), info: vi.fn()}),
+  toast: Object.assign(vi.fn(), {error: vi.fn(), success: vi.fn(), dismiss: vi.fn(), info: vi.fn()}),
 }));
 
 import {toast} from 'sonner';
@@ -36,6 +36,7 @@ function renderSheet(blockers: PublishBlocker[] = []) {
       <TemplateConfigDiffSheet
         projectId="p1"
         templateId="t1"
+        version={1}
         onClose={onClose}
         blockers={blockers}
         onShowInGrid={onShowInGrid}

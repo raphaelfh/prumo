@@ -513,6 +513,7 @@ describe('TemplateConfigDiffSheet — every open reads fresh', () => {
       <TemplateConfigDiffSheet
         projectId="p1"
         templateId="t1"
+        version={1}
         onClose={vi.fn()}
         blockers={[]}
         onShowInGrid={vi.fn()}

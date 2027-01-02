@@ -332,6 +332,7 @@ export function TemplateConfigPublishControls({
         <TemplateConfigDiffSheet
           projectId={projectId}
           templateId={templateId}
+          version={configStatus?.active_version}
           blockers={blockers}
           onShowInGrid={onShowInGrid}
           onClose={() => onDiffSheetOpenChange(false)}
