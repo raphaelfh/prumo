@@ -50,12 +50,14 @@ function columnsOf(field: GridField) {
   } satisfies ExtractionFieldUpdate;
 }
 
-/** The write that puts back what `updates` is about to change. */
+/** The write that puts back what `updates` is about to change. An earlier type
+ * comes back as any new type does: without what it does not have. */
 export function undoUpdates(
   field: GridField,
   updates: ExtractionFieldUpdate,
 ): ExtractionFieldUpdate {
-  return Object.fromEntries(
-    Object.entries(columnsOf(field)).filter(([column]) => column in updates),
-  );
+  return {
+    ...('field_type' in updates ? typeChangeUpdates(field.fieldType) : {}),
+    ...Object.fromEntries(Object.entries(columnsOf(field)).filter(([column]) => column in updates)),
+  };
 }

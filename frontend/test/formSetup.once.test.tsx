@@ -9,10 +9,14 @@ import {http, HttpResponse, type HttpResponseResolver} from 'msw';
 import {MemoryRouter, Route, Routes} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-const db = vi.hoisted(() => ({sections: [] as Record<string, unknown>[]}));
+const db = vi.hoisted(() => ({sections: [] as Record<string, unknown>[], answers: null as Promise<void> | null}));
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
-    from: () => ({select: () => ({eq: () => ({order: async () => ({data: structuredClone(db.sections), error: null})})})}),
+    from: () => ({select: () => ({eq: () => ({order: async () => {
+            const data = structuredClone(db.sections);
+            await db.answers;
+            return {data, error: null};
+          }})})}),
     auth: {getSession: async () => ({data: {session: {access_token: 'a', user: {id: 'u1'}}}, error: null})},
   },
 }));
@@ -80,6 +84,8 @@ let writes: [string, string, unknown][];
 let fails: {method: string; how: number | 'lost' | 'offline'; times: number}[];
 /** While set, every delete waits for it. */
 let deletes: Promise<void> | null;
+/** While set, every new question waits for it. */
+let inserts: Promise<void> | null;
 const made = new Map<unknown, string>();
 
 const fieldsOf = (sectionId: string) => db.sections.find(({id}) => id === sectionId)?.fields as Row[] | undefined;
@@ -116,6 +122,8 @@ beforeEach(() => {
   writes = [];
   fails = [];
   deletes = null;
+  inserts = null;
+  db.answers = null;
   made.clear();
   db.sections = [
     section('s1', 'Study', [
@@ -133,17 +141,17 @@ beforeEach(() => {
         return row && Object.assign(row, body);
       }),
     ),
-    http.post(
-      `${BASE}/fields`,
-      answer('POST', (_id, {request_id: requestId, ...body}) => {
+    http.post(`${BASE}/fields`, async (info) => {
+      await inserts;
+      return answer('POST', (_id, {request_id: requestId, ...body}) => {
         const sent = made.get(requestId);
         if (sent) return fields().find(({id}) => id === sent);
         const row = {...question(`f${fields().length + 10}`, ''), ...body} as Row;
         made.set(requestId, row.id);
         fieldsOf(String(body.entity_type_id))?.push(row);
         return fieldsOf(String(body.entity_type_id)) && row;
-      }),
-    ),
+      })(info);
+    }),
     http.delete(`${BASE}/fields/:id`, async (info) => {
       await deletes;
       return answer('DELETE', (gone) => {
@@ -217,6 +225,23 @@ const isRemove = (name: string) =>
 const removeSection = async (user: User, label: string) => {
   await user.click(screen.getByRole('button', {name: `${t('extraction', 'gridSectionActions')} — ${label}`}));
   await user.click(await screen.findByRole('menuitem', {name: isRemove}));
+};
+const help = () => screen.getByLabelText(t('extraction', 'inspectorDescriptionLabel'));
+const add = async (user: User, label: string) => {
+  await user.click(screen.getByTestId('template-grid-add-field-s1'));
+  await user.type(screen.getByLabelText(t('extraction', 'gridNewFieldAria')), `${label}{Enter}{Escape}`);
+};
+/** An edit of 'Country' that the server refuses. */
+const refuseOne = async (user: User) => {
+  fails = [{method: 'PATCH', how: 500, times: 1}];
+  await select(user, 'Country');
+  await user.click(screen.getByLabelText(t('extraction', 'inspectorRequiredSwitch')));
+  await screen.findByText(t('templateConfig', 'changeNotSavedMark'));
+};
+/** The Undo of the last message that offered one. */
+const messageUndo = () => {
+  const offered = vi.mocked(toast).mock.calls.at(-1)?.[1]?.action as {onClick: () => void} | undefined;
+  act(() => offered?.onClick());
 };
 const settled = () => waitFor(() => expect(anyUnsavedTemplate()).toBe(false));
 /** Leaving asks nothing, and goes. */
@@ -374,6 +399,119 @@ describe('a deleted question', () => {
   });
 });
 
+describe('two edits close together', () => {
+  it('two questions deleted before the first answer: Undo brings the second back', async () => {
+    let go!: () => void;
+    deletes = new Promise((done) => (go = done));
+    const user = await open();
+    await removeQuestion(user, 'Country');
+    await removeQuestion(user, 'Dose');
+    await act(async () => go());
+    await waitFor(() => expect(labels()).toEqual(['Age', 'Effect']));
+    await waitFor(() => expect(undoButton()).toBeEnabled());
+    await user.click(undoButton());
+    await waitFor(() => expect(labels()).toContain('Dose'));
+    expect(labels()).not.toContain('Country');
+  });
+
+  it('the Undo of a message takes back what the message names, and leaves the text typed since', async () => {
+    const user = await open();
+    await removeQuestion(user, 'Country');
+    await waitFor(() => expect(toast).toHaveBeenCalled());
+    await select(user, 'Dose');
+    await user.type(help(), 'Daily');
+    await user.tab(); // the press on the message takes the focus first
+    messageUndo();
+    await waitFor(() => expect(labels()).toContain('Country'));
+    await settled();
+    expect(fields().find(({id}) => id === 'f2')).toMatchObject({description: 'Daily'});
+
+    await user.click(undoButton());
+    await waitFor(() => expect(fields().find(({id}) => id === 'f2')).toMatchObject({description: null}));
+    expect(labels()).toContain('Country');
+  });
+
+  it('the Undo of a new type takes along the options entered since, and no later Undo brings it to the old type', async () => {
+    const user = await open();
+    await select(user, 'Age');
+    await user.selectOptions(typeSelect(), 'select');
+    await waitFor(() => expect(toast).toHaveBeenCalled());
+    await user.type(optionBox(), 'Adult{Enter}');
+    await user.type(optionBox(), 'Child{Enter}');
+    await waitFor(() => expect(ofKind('PATCH')).toHaveLength(3));
+    await settled();
+    messageUndo();
+    await waitFor(() => expect(fields()[2]).toMatchObject({field_type: 'text', allowed_values: null}));
+    await waitFor(() => expect(undoButton()).toBeEnabled());
+
+    await user.click(undoButton());
+    await waitFor(() => expect(toast.info).toHaveBeenCalledWith(t('templateConfig', 'typeHasNoList')));
+    expect(ofKind('PATCH')).toHaveLength(4);
+  });
+});
+
+describe('what was refused for something that a colleague deletes', () => {
+  /** An edit elsewhere: the list is read again after it. */
+  const editAnother = async (user: User) => {
+    await select(user, 'Effect');
+    await user.type(help(), 'In percent');
+    await user.tab();
+  };
+  const saysOnce = (reason: 'questionGone' | 'sectionGone') =>
+    expect(vi.mocked(toast.error).mock.calls.filter(([text]) => String(text).includes(t('templateConfig', reason)))).toHaveLength(1);
+
+  it('an edit of a question goes with it, and that is said', async () => {
+    const user = await open();
+    await refuseOne(user);
+    (db.sections[0].fields as Row[]).shift();
+    await editAnother(user);
+    await settled();
+    saysOnce('questionGone');
+    await leavesFreely(user);
+  });
+
+  it('a new question goes with its section, and that is said', async () => {
+    fails = [{method: 'POST', how: 500, times: 1}];
+    const user = await open();
+    await add(user, 'Smoker');
+    await screen.findByRole('button', {name: t('templateConfig', 'changeTryAgain')});
+    db.sections.shift();
+    await editAnother(user);
+    await settled();
+    saysOnce('sectionGone');
+    await leavesFreely(user);
+  });
+
+  it('also when nothing of the form is left', async () => {
+    const user = await open();
+    await refuseOne(user);
+    db.sections = [];
+    await act(() => client.invalidateQueries({queryKey: templateEntityTypesKeys.byTemplate('t1')}));
+    await settled();
+    saysOnce('questionGone');
+  });
+});
+
+it('an edit refused for a question that was just added stays, before the list shows the question too', async () => {
+  let store!: () => void;
+  let show!: () => void;
+  inserts = new Promise((done) => (store = done));
+  fails = [{method: 'PATCH', how: 500, times: 1}];
+  const user = await open();
+  db.answers = new Promise((done) => (show = done));
+  await add(user, 'Smoker');
+  await select(user, 'Smoker');
+  await user.type(help(), 'Any tobacco');
+  await user.tab();
+  store();
+  await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
+  await act(async () => show());
+  expect(await screen.findByText(t('templateConfig', 'changeNotSavedMark'))).toBeInTheDocument();
+  expect(help()).toHaveValue('Any tobacco');
+  await user.click(screen.getByRole('button', {name: t('templateConfig', 'changeTryAgain')}));
+  await waitFor(() => expect(fields().find(({label}) => label === 'Smoker')).toMatchObject({description: 'Any tobacco'}));
+});
+
 it('a change of a new question that somebody else deleted at once is said, and not kept', async () => {
   const user = await open();
   await user.click(screen.getByTestId('template-grid-add-field-s1'));
@@ -426,10 +564,6 @@ describe('a deleted section', () => {
 });
 
 describe('"Try again" of a new question that got no answer', () => {
-  const add = async (user: User, label: string) => {
-    await user.click(screen.getByTestId('template-grid-add-field-s1'));
-    await user.type(screen.getByLabelText(t('extraction', 'gridNewFieldAria')), `${label}{Enter}{Escape}`);
-  };
   const again = async (user: User) => {
     const button = await screen.findByRole('button', {name: t('templateConfig', 'changeTryAgain')}, {timeout: 3000});
     return () => user.click(button);
@@ -465,6 +599,17 @@ describe('"Try again" of a new question that got no answer', () => {
     expect(fieldsOf('s1')?.slice(3)).toEqual([expect.objectContaining({label: 'Smoker now'})]);
   });
 
+  it('a refusal after the lost answer does not make it another question', async () => {
+    fails = [{method: 'POST', how: 'lost', times: 1}, {method: 'POST', how: 'offline', times: 1}, {method: 'POST', how: 429, times: 1}];
+    const user = await open();
+    await add(user, 'Smoker');
+    await (await again(user))();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
+    await (await again(user))();
+    await settled();
+    expect(labels().filter((label) => label === 'Smoker')).toHaveLength(1);
+  });
+
   it('a name that the server refused can be changed', async () => {
     fails = [{method: 'POST', how: 422, times: 1}];
     const user = await open();
@@ -479,17 +624,10 @@ describe('"Try again" of a new question that got no answer', () => {
 });
 
 describe('leaving the page with a refused edit on it', () => {
-  const refuseOne = async (user: User) => {
-    fails = [{method: 'PATCH', how: 500, times: 1}];
-    await select(user, 'Country');
-    await user.click(screen.getByLabelText(t('extraction', 'inspectorRequiredSwitch')));
-    await screen.findByText(t('templateConfig', 'changeNotSavedMark'));
-  };
   const leave = async (user: User, answerKey: 'leaveConfirm' | 'leaveStay') => {
     await user.click(screen.getByRole('button', {name: 'Away'}));
     await user.click(await screen.findByRole('button', {name: t('layout', answerKey)}));
   };
-  const help = () => screen.getByLabelText(t('extraction', 'inspectorDescriptionLabel'));
 
   it.each([
     ['a help text', help],

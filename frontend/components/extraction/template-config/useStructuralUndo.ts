@@ -32,7 +32,7 @@ import {t} from '@/lib/copy';
 
 import type {ExtractionFieldUpdate} from '@/types/extraction';
 
-import {undoUpdates} from './fieldEdits';
+import {fitsType, undoUpdates} from './fieldEdits';
 import {findField, type GridField, type GridSection} from './templateTree';
 import type {StructuralHistory, StructuralStep} from './useStructuralHistory';
 import type {FieldMoveRecord, MoveFieldOptions} from './useMoveFieldTo';
@@ -180,6 +180,10 @@ function editStep(
         const field = findField(latest.current.tree, fieldId);
         if (!field) {
           toast.info(t('templateConfig', 'undoFieldMissing'));
+          return null;
+        }
+        if (!fitsType(field.fieldType, updates)) {
+          toast.info(t('templateConfig', 'typeHasNoList'));
           return null;
         }
         writes.push({field, updates});

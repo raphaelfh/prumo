@@ -19,7 +19,10 @@
  *
  * `push` takes the edit while it is still on its way: the slot is its own
  * once it is stored, in the order the edits were made, and an Undo pressed
- * meanwhile waits for it, so it always takes back what was done last.
+ * meanwhile waits for it, so it always takes back what was done last. The
+ * Undo of a message takes back the step the message names, whatever was
+ * done since: a press on it takes the focus out of a box first, and what was
+ * typed there is then an edit of its own.
  *
  * It also retires the redo branch, the usual editor semantics: a fresh edit
  * makes the previously-undone one unreachable rather than leaving a
@@ -106,20 +109,22 @@ export function useStructuralHistory(): StructuralHistory {
   }, []);
 
   const closed = useRef(0);
-  const messageId = () => `${STRUCTURAL_UNDO_TOAST_ID}-${closed.current}`;
+  const messageId = useCallback(() => `${STRUCTURAL_UNDO_TOAST_ID}-${closed.current}`, []);
   const closeMessage = useCallback(() => {
     toast.dismiss(messageId());
     closed.current += 1;
-  }, []);
+  }, [messageId]);
 
   const run = useCallback(
-    (direction: 'undo' | 'redo') => {
-      const step = ref.current[direction];
+    (direction: 'undo' | 'redo', named?: StructuralStep) => {
+      const left = ref.current[direction];
+      const step = named ?? left;
       if (!step || ref.current.busy) return;
       const opposite = direction === 'undo' ? 'redo' : 'undo';
       // The consumed side empties BEFORE the write lands: the button must
-      // not stay armed while its own dispatch is in flight.
-      commit({...ref.current, [direction]: null, busy: true});
+      // not stay armed while its own dispatch is in flight. An edit made
+      // after the step of a message keeps its place.
+      commit({...ref.current, [direction]: left === step ? null : left, busy: true});
       closeMessage();
       void step.apply().then((inverse) => {
         commit({...ref.current, [opposite]: inverse, busy: false});
@@ -135,13 +140,14 @@ export function useStructuralHistory(): StructuralHistory {
         return;
       }
       commit({...ref.current, busy: true});
+      closeMessage();
       void coming.current.then((last) => {
         commit({...ref.current, busy: false});
         // Refused: what was done last is not there to take back.
         if (last) run(direction);
       });
     },
-    [commit, run],
+    [commit, closeMessage, run],
   );
 
   const undo = useCallback(() => dispatch('undo'), [dispatch]);
@@ -150,18 +156,21 @@ export function useStructuralHistory(): StructuralHistory {
   const arm = useCallback(
     (step: StructuralStep, quiet: boolean) => {
       commit({...ref.current, undo: step, redo: null});
-      if (quiet) {
-        // An older message's Undo would now act on this step.
-        closeMessage();
-        return;
-      }
+      if (quiet) return;
+      const id = messageId();
       toast(step.label, {
-        id: messageId(),
+        id,
         duration: 6000,
-        action: {label: t('templateConfig', 'undoAction'), onClick: undo},
+        action: {
+          label: t('templateConfig', 'undoAction'),
+          // A closed message can be pressed until it has faded.
+          onClick: () => {
+            if (id === messageId()) run('undo', step);
+          },
+        },
       });
     },
-    [commit, closeMessage, undo],
+    [commit, messageId, run],
   );
 
   const push = useCallback(

@@ -156,12 +156,51 @@ describe('useStructuralHistory', () => {
     expect(toast.dismiss).toHaveBeenCalledWith(expect.stringContaining(STRUCTURAL_UNDO_TOAST_ID));
   });
 
-  it('a message right behind a quiet edit is its own: closing the older one does not take it', async () => {
+  it('a quiet edit leaves the message of the one before, which takes back its own step', async () => {
+    const log: string[] = [];
+    const {result} = renderHook(() => useStructuralHistory());
+    await edited(result, pingPong('deleted', log));
+    await act(async () => result.current.push(Promise.resolve(pingPong('typed', log)), {quiet: true}));
+    expect(toast.dismiss).not.toHaveBeenCalled();
+
+    await act(async () => toastOptions()?.action?.onClick());
+    expect(log).toEqual(['deleted']);
+    expect(result.current.undoStep?.label).toBe('typed');
+  });
+
+  it('a message does not wait for an edit on its way, and that edit takes the slot after it', async () => {
+    const log: string[] = [];
+    const {result} = renderHook(() => useStructuralHistory());
+    await edited(result, pingPong('deleted', log));
+    let stored!: (step: StructuralStep | null) => void;
+    act(() => result.current.push(new Promise((done) => (stored = done)), {quiet: true}));
+    await act(async () => toastOptions()?.action?.onClick());
+    expect(log).toEqual(['deleted']);
+    await act(async () => stored(pingPong('typed', log)));
+    expect(result.current.undoStep?.label).toBe('typed');
+  });
+
+  it('a message takes its step back once, and not after the toolbar did', async () => {
+    const log: string[] = [];
+    const {result} = renderHook(() => useStructuralHistory());
+    await edited(result, pingPong('first', log));
+    await act(async () => toastOptions()?.action?.onClick());
+    await act(async () => toastOptions()?.action?.onClick());
+    expect(log).toEqual(['first']);
+
+    await edited(result, pingPong('second', log));
+    await act(async () => result.current.undo());
+    await act(async () => toastOptions()?.action?.onClick());
+    expect(log).toEqual(['first', 'second']);
+  });
+
+  it('a message raised after one that was used has an id of its own', async () => {
     const {result} = renderHook(() => useStructuralHistory());
     await edited(result, pingPong('first', []));
-    await act(async () => result.current.push(Promise.resolve(pingPong('typed', [])), {quiet: true}));
+    const used = toastOptions()?.id;
+    await act(async () => toastOptions()?.action?.onClick());
     await edited(result, pingPong('second', []));
-    expect(toast.dismiss).not.toHaveBeenCalledWith(toastOptions()?.id);
+    expect(toastOptions()?.id).not.toBe(used);
   });
 
   it('an Undo pressed while an edit is on its way waits, and takes that edit back', async () => {

@@ -306,7 +306,7 @@ async function runUpdate(
 ): Promise<void> {
   const row = s.rowByClientKey.get(clientKey);
   if (!row) return; // its insert was refused: the edit waits with the question
-  const {projectId, templateId, account, isListed} = s.deps;
+  const {projectId, templateId, account, isListed, confirmStructure} = s.deps;
   // The other half of the same choice may be on its way for a question that is there already.
   await savesSent();
   if (account !== savesAccount() || !isListed(row.entity_type_id)) return;
@@ -317,6 +317,8 @@ async function runUpdate(
   } else {
     console.error('[useInsertTemplateField] pending-row update failed:', result.error);
     // The row exists by now: its refused edit waits under its real id.
+    // The list may not show it yet, and what waits for a question the list lacks is forgotten.
+    await confirmStructure((rows) => withNewFields(rows, [row]));
     const label = updates.label ?? s.askedByClientKey.get(clientKey)?.label ?? '';
     await keepRefusedEdit(s.deps, {rowId: row.id, label}, updates, result.error);
   }

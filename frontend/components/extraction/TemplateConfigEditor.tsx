@@ -43,7 +43,7 @@ import { AddSectionDialog, ImportTemplateDialog } from "./dialogs";
 import type { AddSectionMode } from "./dialogs/AddSectionDialog";
 import { useDeleteTemplateField } from "@/hooks/extraction/useDeleteTemplateField";
 import { useTemplateEntityTypes } from "@/hooks/extraction/useTemplateEntityTypes";
-import { deleteRows } from "@/hooks/extraction/useFieldSaves";
+import { deleteRows, useForgetDeleted } from "@/hooks/extraction/useFieldSaves";
 import { questionsSent } from "@/hooks/extraction/useInsertTemplateField";
 import {
   useTemplateConfigCaches,
@@ -138,6 +138,7 @@ export function TemplateConfigEditor({
   const history = useStructuralHistory();
   const caches = useTemplateConfigCaches(projectId, templateId);
   const { confirmStructure, invalidateStructure } = caches;
+  useForgetDeleted(templateId, caches.isListed);
 
   /** Undo a delete: re-create the field in the slot it came from (B-9d).
    *
@@ -210,13 +211,11 @@ export function TemplateConfigEditor({
    * Resolves a boolean rather than throwing: the panel needs to know
    * whether to arm Undo, and a refusal (recorded work, over the RESTRICT
    * FKs) has already been toasted as friendly copy by the mutation hook. */
-  const deleteFieldNow = (fieldId: string) =>
-    new Promise<boolean>((resolve) => {
-      deleteFieldMutation.mutate(
-        { fieldId },
-        { onSuccess: () => resolve(true), onError: () => resolve(false) },
-      );
-    });
+  const deleteFieldNow = (fieldId: string): Promise<boolean> =>
+    deleteFieldMutation.mutateAsync({ fieldId }).then(
+      () => true,
+      () => false,
+    );
 
   const handleSectionAdded = () => {
     setAddSectionMode(null);

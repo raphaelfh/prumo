@@ -11,7 +11,7 @@
  *
  * Edits are draft edits: nothing here publishes.
  */
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {toast} from 'sonner';
 
 import {
@@ -31,6 +31,7 @@ import {
   setFieldSaves,
   trackTemplateWrite,
   useFieldSaveList,
+  useRefusedQuestions,
   type FieldSave,
   type RowEdit,
 } from '@/stores/templateSaves';
@@ -174,6 +175,9 @@ export function deleteRows(
 const refusedOf = (templateId: string, choice: number): FieldSave[] =>
   fieldSaves(templateId).filter((save) => save.choice === choice && save.status === 'failed');
 
+const notSaved = (label: string, reason: string): string =>
+  t('templateConfig', 'changeNotSaved').replace('{{field}}', label).replace('{{reason}}', reason);
+
 /** Keeps the edit with the reason, and what was to follow it in the same choice. */
 function refuse(templateId: string, {id, choice}: FieldSave, reason: string): void {
   const saves = fieldSaves(templateId);
@@ -192,11 +196,7 @@ function refuse(templateId: string, {id, choice}: FieldSave, reason: string): vo
   setFieldSaves(templateId, next);
   // None: written over, or forgotten meanwhile, with its row or its account.
   if (kept.length === 0) return;
-  toast.error(
-    t('templateConfig', 'changeNotSaved')
-      .replace('{{field}}', kept[0].label)
-      .replace('{{reason}}', reason),
-  );
+  toast.error(notSaved(kept[0].label, reason));
 }
 
 /** Says why the server refused the edit, and keeps it, unless its row is gone. */
@@ -215,6 +215,32 @@ export async function keepRefusedEdit(
 ): Promise<void> {
   if (context.account !== savesAccount()) return;
   await refuseFor(context, addSave(context.templateId, {kind: 'question', ...question, updates}), error);
+}
+
+/**
+ * What was refused waits for the person in the row of its question or section. Once the list lacks that row
+ * nobody can settle it there: it is forgotten, and a message says so. An edit on its way gets its own answer.
+ */
+export function useForgetDeleted(templateId: string, isListed: TemplateConfigCaches['isListed']): void {
+  const saves = useFieldSaveList(templateId);
+  const questions = useRefusedQuestions(templateId);
+  // After every render: a new list, or a new refusal, is one.
+  useEffect(() => {
+    const gone = [
+      ...saves
+        .filter(({status}) => status === 'failed')
+        .map(({rowId, label}) => ({rowId, message: notSaved(label, t('templateConfig', 'questionGone'))})),
+      ...questions.map(({sectionId, label}) => ({
+        rowId: sectionId,
+        message: t('templateConfig', 'questionNotAdded')
+          .replace('{{field}}', label)
+          .replace('{{reason}}', t('templateConfig', 'sectionGone')),
+      })),
+    ].filter(({rowId}) => !isListed(rowId));
+    if (gone.length === 0) return;
+    for (const message of new Set(gone.map((one) => one.message))) toast.error(message);
+    forgetSavesOf(templateId, new Set(gone.map(({rowId}) => rowId)));
+  });
 }
 
 export interface FieldSaves {
