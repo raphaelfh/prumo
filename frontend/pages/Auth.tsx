@@ -92,7 +92,7 @@ function LeftPanel() {
             </div>
 
             <p className="text-xs text-indigo-300">
-                © {new Date().getFullYear()} Prumo · {t("auth", "rightsReserved")}
+                © {new Date().getFullYear()} Prumo · {t("auth", "openSource")}
             </p>
         </div>
     );

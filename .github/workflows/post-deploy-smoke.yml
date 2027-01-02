@@ -11,7 +11,8 @@ name: Post-deploy Smoke
 #      which is the documented failure class (CI green, prod stale).
 #      Push-triggered runs POLL and only ever warn: they race the very
 #      Coolify build they verify, so a slow build is not a stale deploy.
-#      The 6-hourly scheduled run is the blocking alarm.
+#      The 6-hourly scheduled run is the blocking alarm, and only when
+#      backend/ differs between the two commits.
 #
 # There is deliberately NO credentialed probe and no Playwright suite
 # against prod. An authenticated probe would add only the narrow delta
@@ -89,6 +90,20 @@ jobs:
           fi
           if [ -z "$DEPLOYED" ] || [ "$DEPLOYED" = "unknown" ]; then
             echo "::warning::backend reports no commit (build pre-dates this check, or Coolify did not inject SOURCE_COMMIT) — cannot prove which build is live"
+            exit 0
+          fi
+          # Coolify builds only backend/, so equal trees mean equal servers: the
+          # missed deploy is worth a look, but nobody runs old code. A tree that
+          # cannot be read counts as different; gh prints the error body to stdout,
+          # so its output counts only when it succeeds.
+          backend_tree() {
+            local sha
+            sha=$(gh api "repos/${GITHUB_REPOSITORY}/contents?ref=$1" \
+              --jq '.[] | select(.path == "backend") | .sha') && echo "$sha" || true
+          }
+          LIVE=$(backend_tree "$DEPLOYED")
+          if [ -n "$LIVE" ] && [ "$LIVE" = "$(backend_tree "$EXPECTED")" ]; then
+            echo "::warning::prod runs $DEPLOYED, not $EXPECTED, but backend/ is the same in both — Coolify did not deploy the last promotion; check the prumo-web deployment list"
             exit 0
           fi
           if [ "$EVENT" != "schedule" ]; then
