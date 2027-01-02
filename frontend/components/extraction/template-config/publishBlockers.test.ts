@@ -25,7 +25,8 @@ const entityTypes = (fields: object[]) =>
 
 const save = (overrides: Partial<FieldSave>): FieldSave => ({
   id: 1,
-  fieldId: 'f1',
+  kind: 'question',
+  rowId: 'f1',
   label: 'Design',
   updates: {label: 'Study design'},
   status: 'failed',
@@ -38,7 +39,7 @@ describe('publishBlockersOf', () => {
     expect(
       publishBlockersOf({
         entityTypes: entityTypes([field('f1', 'Design', 'select', ['RCT']), field('f2', 'Country', 'text')]),
-        saves: [save({fieldId: 'f2', status: 'saving'})],
+        saves: [save({rowId: 'f2', status: 'saving'})],
         instructionUnsaved: false,
       }),
     ).toEqual([]);
@@ -80,5 +81,19 @@ describe('publishBlockersOf', () => {
     expect(blockers[1].text).toBe(
       'Your last change to “Study design” is not saved. Try again or undo it.',
     );
+  });
+
+  it('a refused change of a section names the section, and leads to it', () => {
+    const blockers = publishBlockersOf({
+      entityTypes: entityTypes([field('f1', 'Design', 'text')]),
+      saves: [{id: 1, kind: 'section', rowId: 'sec', label: 'Study', updates: {label: 'Studies'}, status: 'failed', reason: 'offline'}],
+      instructionUnsaved: false,
+    });
+    expect(blockers).toEqual([
+      expect.objectContaining({
+        text: 'Your last change to “Studies” is not saved. Try again or undo it.',
+        target: {kind: 'section', sectionId: 'sec'},
+      }),
+    ]);
   });
 });

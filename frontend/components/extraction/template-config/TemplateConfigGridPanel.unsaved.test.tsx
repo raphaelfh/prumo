@@ -30,7 +30,7 @@ import {TemplateConfigGridPanel} from './TemplateConfigGridPanel';
 import {NO_FOCUS_REQUEST} from './useTemplateFocus';
 
 function renderPanel(saves: FieldSave[]) {
-  vi.mocked(useFieldSaves).mockReturnValue({saves, save: vi.fn(), retry: vi.fn(), undo: vi.fn()});
+  vi.mocked(useFieldSaves).mockReturnValue({saves, save: vi.fn(), saveSection: vi.fn(), retry: vi.fn(), undo: vi.fn()});
   render(
     <TooltipProvider>
       <TemplateConfigGridPanel
@@ -38,7 +38,7 @@ function renderPanel(saves: FieldSave[]) {
         templateId="t1"
         onDeleteField={vi.fn()}
         history={stubStructuralHistory()}
-        sectionActions={{onCommitRename: vi.fn(), onDelete: vi.fn(), onAddPerGroupSection: vi.fn()}}
+        sectionActions={{onDelete: vi.fn(), onAddPerGroupSection: vi.fn()}}
         onAddSection={vi.fn()}
         onAddGroup={vi.fn()}
         instruction={{draft: null, onDraftChange: vi.fn()}}
@@ -52,7 +52,8 @@ const asksBeforeLeaving = () => vi.mocked(useLeaveGuard).mock.lastCall?.[0];
 
 const save = (status: FieldSave['status']): FieldSave => ({
   id: 1,
-  fieldId: 'f1',
+  kind: 'question',
+  rowId: 'f1',
   label: 'Design',
   updates: {label: 'Study design'},
   status,

@@ -2,7 +2,6 @@ import {useRef} from 'react';
 import {useSortable} from '@dnd-kit/sortable';
 import {CSS} from '@dnd-kit/utilities';
 import {
-  AlertTriangle,
   ArrowDown,
   ArrowUp,
   Check,
@@ -29,6 +28,7 @@ import {t} from '@/lib/copy';
 import {cn} from '@/lib/utils';
 
 import {ACTIONS_CELL, AI_CELL, ringClass, rovingTabIndex, type CellFocus} from './gridCellFocus';
+import {NotSavedMark} from './templateConfigAtoms';
 import {TextCellEditor} from './TemplateGridCellEditors';
 import {
   FIELD_TYPE_OPTIONS,
@@ -258,12 +258,7 @@ export function FieldRow({
             >
               {field.label}
             </span>
-            {unsaved && (
-              <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-destructive">
-                <AlertTriangle className="size-3" aria-hidden />
-                {t('templateConfig', 'changeNotSavedMark')}
-              </span>
-            )}
+            {unsaved && <NotSavedMark />}
             {hintKey && (
               <span className="shrink-0 text-[11px] text-muted-foreground">
                 · {t('extraction', hintKey)}

@@ -16,7 +16,7 @@ import {t} from '@/lib/copy';
 import {withoutField} from '@/lib/extraction/structureRows';
 import {deleteField} from '@/services/extractionFieldService';
 import {TemplateWriteRefusal} from '@/services/templateRefusals';
-import {forgetSavesOfField} from '@/stores/templateSaves';
+import {forgetSavesOf} from '@/stores/templateSaves';
 
 interface DeleteArgs {
   fieldId: string;
@@ -36,7 +36,7 @@ export function useDeleteTemplateField(
       const result = await deleteField(projectId, templateId, fieldId);
       if (!result.ok) throw result.error;
       // An edit of it that was refused has nothing left to be saved to.
-      forgetSavesOfField(templateId, fieldId);
+      forgetSavesOf(templateId, new Set([fieldId]));
       await confirmStructure((rows) => withoutField(rows, fieldId));
     },
     onSuccess: () => {

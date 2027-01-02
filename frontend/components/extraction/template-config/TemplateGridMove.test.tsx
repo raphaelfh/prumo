@@ -91,7 +91,6 @@ const field = (
 });
 
 const sectionActions: TemplateSectionActions = {
-  onCommitRename: vi.fn(),
   onDelete: vi.fn(),
   onAddPerGroupSection: vi.fn(),
 };
@@ -138,7 +137,7 @@ function renderGrid(over: Partial<Parameters<typeof TemplateGrid>[0]> = {}) {
     onChangeType: vi.fn(),
     onDeepLink: vi.fn(),
     onMoveField: vi.fn(() => null),
-    sectionActions,
+    sectionActions: {...sectionActions, onCommitRename: vi.fn()},
     onAddSection: vi.fn(),
     onAddGroup: vi.fn(),
     onEscapeEscalate: vi.fn(),
@@ -418,6 +417,7 @@ beforeEach(() => {
   vi.mocked(useFieldSaves).mockReturnValue({
     saves: [],
     save: vi.fn(async () => true),
+    saveSection: vi.fn(),
     retry: vi.fn(),
     undo: vi.fn(),
   });

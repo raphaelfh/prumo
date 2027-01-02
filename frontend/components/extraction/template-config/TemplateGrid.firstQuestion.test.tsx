@@ -35,7 +35,7 @@ const REFUSED = {clientKey: 'k1', sectionId: 'sec', label: 'Country', reason: 'N
 
 function renderGrid(
   sections: GridSection[],
-  unsavedFieldIds?: ReadonlySet<string>,
+  unsavedRowIds?: ReadonlySet<string>,
   refused?: ComponentProps<typeof TemplateGrid>['refused'],
 ) {
   const onInsertField = vi.fn();
@@ -60,7 +60,7 @@ function renderGrid(
         showKeyColumn={false}
         showOptionsColumn={false}
         isFiltering={false}
-        unsavedFieldIds={unsavedFieldIds}
+        unsavedRowIds={unsavedRowIds}
         refused={refused}
       />
     </TooltipProvider>,

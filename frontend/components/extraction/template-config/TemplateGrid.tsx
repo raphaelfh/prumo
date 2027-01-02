@@ -25,7 +25,7 @@ import {FieldRow, type TextCellColumn} from './TemplateGridFieldRow';
 import {AddSectionMenuRow, GhostRow, RefusedQuestionRow} from './TemplateGridGhostRow';
 import {
   SectionHeaderRow,
-  type TemplateSectionActions,
+  type GridSectionActions,
 } from './TemplateGridSectionHeaderRow';
 import {findField, type GridField, type GridSection} from './templateTree';
 
@@ -140,7 +140,7 @@ interface TemplateGridProps {
    * (deleting a field right after creating it is rare enough not to buy
    * a queue-cancel path). */
   pendingRowIds?: ReadonlySet<string>;
-  sectionActions: TemplateSectionActions;
+  sectionActions: GridSectionActions;
   onAddSection: () => void;
   /** Bottom `＋▾` menu's "Add repeating group…" (B-8 D8) — opens
    * AddSectionDialog in group mode. Disabled in the menu itself while a
@@ -157,7 +157,7 @@ interface TemplateGridProps {
   showOptionsColumn: boolean;
   isFiltering: boolean;
   /** Questions with an edit the server refused: marked until it is settled. */
-  unsavedFieldIds?: ReadonlySet<string>;
+  unsavedRowIds?: ReadonlySet<string>;
 }
 
 /** Indentation ladder from the mock: sub-header +14px per level, fields
@@ -212,7 +212,7 @@ export function TemplateGrid({
   showKeyColumn,
   showOptionsColumn,
   isFiltering,
-  unsavedFieldIds,
+  unsavedRowIds,
 }: TemplateGridProps) {
   // grab · label · [key] · type · [options] · required · ai · row actions
   const columnCount = 6 + (showKeyColumn ? 1 : 0) + (showOptionsColumn ? 1 : 0);
@@ -597,7 +597,7 @@ export function TemplateGrid({
             onDeepLink={(group) => onDeepLink(field, group)}
             showKeyColumn={showKeyColumn}
             showOptionsColumn={showOptionsColumn}
-            unsaved={unsavedFieldIds?.has(field.id) ?? false}
+            unsaved={unsavedRowIds?.has(field.id) ?? false}
           />
         );
       })}
@@ -631,6 +631,7 @@ export function TemplateGrid({
           onNewField={() => openGhostEditor(section.id)}
           newFieldDisabled={isFiltering}
           actions={sectionActions}
+          unsaved={unsavedRowIds?.has(section.id) ?? false}
         />
         {!isCollapsed && (
           <>

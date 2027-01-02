@@ -2,7 +2,7 @@
  * Every write of the extraction form that is under way or was refused, by
  * template id.
  *
- * A question's details save as the person goes, so no form holds them: what
+ * Questions and sections save as the person goes, so no form holds them: what
  * was typed waits here until the server holds it, and stays here when the
  * server refused it. That is what lets another question be opened, or the
  * page be left and come back to, without losing an edit, and what Publish
@@ -10,19 +10,23 @@
  */
 import {create} from 'zustand';
 
+import type {UpdateSectionChanges} from '@/services/templateService';
 import type {ExtractionFieldUpdate} from '@/types/extraction';
 
-export interface FieldSave {
-  id: number;
-  fieldId: string;
-  /** The question's label when it was edited: names it in messages. */
+/** An edit of one question or of one section: the columns it changes, and only those. */
+export type RowEdit = {
+  rowId: string;
+  /** What the question or section was called when it was edited: names it in messages. */
   label: string;
-  updates: ExtractionFieldUpdate;
+} & ({kind: 'question'; updates: ExtractionFieldUpdate} | {kind: 'section'; updates: UpdateSectionChanges});
+
+export type FieldSave = RowEdit & {
+  id: number;
   /** `saved`: the server holds it, the list on screen does not show it yet. */
   status: 'saving' | 'saved' | 'failed';
   /** Why it was refused; null unless `failed`. */
   reason: string | null;
-}
+};
 
 /** A new question that was not added: what was typed, to change or to send again. */
 export interface RefusedQuestion {
@@ -60,6 +64,15 @@ export const useFieldSaveList = (templateId: string): readonly FieldSave[] =>
 /** Whether a change of this template is still on its way to the server. */
 export const useTemplateSaving = (templateId: string): boolean =>
   useStore((state) => (state[templateId] ?? NONE).running > 0);
+
+/** Something waits here that the server does not hold: only the end of the session, or of the page, loses it. */
+const anyUnsaved = (state: Record<string, TemplateSaves>): boolean =>
+  Object.values(state).some(
+    ({fields, questions, running}) => running > 0 || questions.length > 0 || fields.some((save) => save.status === 'failed'),
+  );
+
+export const anyUnsavedTemplate = (): boolean => anyUnsaved(useStore.getState());
+export const useAnyUnsavedTemplate = (): boolean => useStore(anyUnsaved);
 
 /** The same list, for the save queue and handlers (not a subscription). */
 export const fieldSaves = (templateId: string): readonly FieldSave[] => savesOf(templateId).fields;
@@ -106,7 +119,7 @@ export function withFieldSaves<T extends {id: string}>(
   if (saves.length === 0) return [...rows];
   return rows.map((row) =>
     saves.reduce<T>(
-      (shown, save) => (save.fieldId === row.id ? {...shown, ...save.updates} : shown),
+      (shown, save) => (save.rowId === row.id ? {...shown, ...save.updates} : shown),
       row,
     ),
   );
@@ -115,9 +128,14 @@ export function withFieldSaves<T extends {id: string}>(
 /** Forgets what was refused: the template went back to another version. */
 export const forgetRefused = (templateId: string): void => patch(templateId, {fields: [], questions: []});
 
-/** Forgets the edits of one question: it was deleted. */
-export const forgetSavesOfField = (templateId: string, fieldId: string): void =>
-  setFieldSaves(templateId, fieldSaves(templateId).filter((save) => save.fieldId !== fieldId));
+/** Forgets what waits for these questions and sections: they were deleted. */
+export function forgetSavesOf(templateId: string, rowIds: ReadonlySet<string>): void {
+  const {fields, questions} = savesOf(templateId);
+  patch(templateId, {
+    fields: fields.filter((save) => !rowIds.has(save.rowId)),
+    questions: questions.filter((question) => !rowIds.has(question.sectionId)),
+  });
+}
 
 export function clearAllTemplateSaves(): void {
   account += 1;

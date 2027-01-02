@@ -7,6 +7,7 @@ vi.mock('@/lib/copy', () => ({
 }));
 
 import type {OptionItem} from '@/lib/extraction/options';
+import {useLeaveGuardStore} from '@/stores/leaveGuard';
 
 import {AllowedValuesList} from './AllowedValuesList';
 
@@ -28,6 +29,22 @@ const editInput = () => screen.getByRole('textbox', {name: 'optionLabelEdit'});
 const labelButton = (label: string) => screen.getByRole('button', {name: `Edit ${label}`});
 
 describe('AllowedValuesList', () => {
+  it('a typed option holds the page until it is added, and so does a new name', async () => {
+    const user = userEvent.setup();
+    const holds = () => useLeaveGuardStore.getState().pages.length;
+    renderList(COHORT_RCT);
+    await user.type(addInput(), 'Case series');
+    expect(holds()).toBe(1);
+    await user.keyboard('{Enter}');
+    expect(holds()).toBe(0);
+    await user.click(labelButton('Cohort'));
+    expect(holds()).toBe(0);
+    await user.type(editInput(), ' study');
+    expect(holds()).toBe(1);
+    await user.keyboard('{Enter}');
+    expect(holds()).toBe(0);
+  });
+
   it('renames an option inline and keeps its stored value', async () => {
     const user = userEvent.setup();
     const {onChange} = renderList([{value: 'coh', label: 'Cohort'}]);

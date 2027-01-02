@@ -348,29 +348,6 @@ export async function takeOverDraftLock(
 // `loadTemplateEntityTypes` this file used to export was its last caller's
 // private reload protocol and went with the B-9c2 editor migration.
 
-// --- Entity type label update ---
-
-/**
- * Update the label of an entity type (section rename) via the typed
- * rename endpoint — the label is the only client-editable attribute
- * after creation.
- * NOTE: on success the caller should show a toast using the extraction
- * 'labelUpdatedSuccess' copy key.
- */
-export async function updateEntityTypeLabel(
-  projectId: string,
-  templateId: string,
-  entityTypeId: string,
-  label: string,
-): Promise<ErrorResult<void>> {
-  return toResult(async () => {
-    await apiClient<SectionRead>(
-      `/api/v1/projects/${projectId}/templates/${templateId}/sections/${entityTypeId}`,
-      {method: 'PATCH', body: {label}},
-    ).catch(rethrowTemplateRefusal);
-  }, 'updateEntityTypeLabel');
-}
-
 // --- Section update (B-8 D5) ---
 
 /** Partial section update — provided keys only; explicit nulls are

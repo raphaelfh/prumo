@@ -1,15 +1,22 @@
 /**
- * A cell of the grid while somebody types in it. Leaving the cell saves what it holds; leaving the page,
- * with Back or a reload, asks first, and the question on screen is not a way of leaving the cell.
+ * A text control of the form setup while somebody types in it: a cell of the grid, a control of the details
+ * pane, the box of a list of options. Leaving the control saves what it holds. What would take the text
+ * away meanwhile asks first: a reload, the end of the session and, unless the control saves as it goes
+ * (`savedOnExit`), another page. A question on screen is not a way of leaving the control.
  */
-import {useLeaveGuard} from '@/hooks/useLeaveGuard';
-import {useLeaveGuardStore} from '@/stores/leaveGuard';
+import type {FocusEvent} from 'react';
 
-export function useTypedCell(typed: boolean, commit: () => void): {onBlur: () => void} {
-  useLeaveGuard(typed, () => false);
+import {useLeaveGuard} from '@/hooks/useLeaveGuard';
+
+export function useTypedCell(
+  typed: boolean,
+  commit: () => void,
+  {savedOnExit = false}: {savedOnExit?: boolean} = {},
+): {onBlur: (event: FocusEvent) => void} {
+  useLeaveGuard(typed, () => savedOnExit);
   return {
-    onBlur: () => {
-      if (useLeaveGuardStore.getState().waiting === null) commit();
+    onBlur: ({relatedTarget}) => {
+      if (!relatedTarget?.closest('[role="alertdialog"]')) commit();
     },
   };
 }

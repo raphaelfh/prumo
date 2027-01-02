@@ -22,7 +22,7 @@ import {toast} from 'sonner';
 import {useFieldSaves} from '@/hooks/extraction/useFieldSaves';
 import {clearAllTemplateSaves, useTemplateSaving, withFieldSaves} from '@/stores/templateSaves';
 
-const AGE = {fieldId: 'f1', label: 'Age'};
+const AGE = {rowId: 'f1', label: 'Age'};
 const ROWS = [{id: 'f1', label: 'Age', is_required: false, description: null as string | null}];
 const ok = {ok: true, data: {id: 'f1'}};
 const refused = (message: string) => ({ok: false, error: {message}});

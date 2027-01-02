@@ -134,7 +134,6 @@ describe('applyRetentionToFilter', () => {
  * the single commit through (plus delete). Shared across suites; no
  * panel test asserts on it. */
 const sectionActions: TemplateSectionActions = {
-  onCommitRename: vi.fn(),
   onDelete: vi.fn(),
   onAddPerGroupSection: vi.fn()};
 
@@ -158,7 +157,7 @@ const panel = () => (
 /** Every edit of a saved question goes through `save`. */
 const mockSave = () => {
   const save = vi.fn(async () => true);
-  vi.mocked(useFieldSaves).mockReturnValue({saves: [], save, retry: vi.fn(), undo: vi.fn()});
+  vi.mocked(useFieldSaves).mockReturnValue({saves: [], save, saveSection: vi.fn(), retry: vi.fn(), undo: vi.fn()});
   return save;
 };
 
@@ -224,7 +223,7 @@ describe('TemplateConfigGridPanel — retention wiring', () => {
     await userEvent.keyboard('Cohort type{Enter}');
     expect(save).toHaveBeenCalledTimes(1);
     expect(save).toHaveBeenCalledWith(
-      {fieldId: 'f1', label: 'Study design'},
+      {rowId: 'f1', label: 'Study design'},
       {label: 'Cohort type'},
     );
 
@@ -412,7 +411,7 @@ describe('TemplateConfigGridPanel — optimistic ghost inserts (B-5 Task 4)', ()
     await userEvent.type(screen.getByLabelText('inspectorLabelLabel'), ' 2');
     await userEvent.tab();
     expect(save).toHaveBeenCalledTimes(1);
-    expect(save).toHaveBeenCalledWith({fieldId: 'srv-9', label: 'Peso'}, {label: 'Peso 2'});
+    expect(save).toHaveBeenCalledWith({rowId: 'srv-9', label: 'Peso'}, {label: 'Peso 2'});
   });
 });
 
@@ -460,7 +459,7 @@ describe('TemplateConfigGridPanel — control-cell write routing (B-5 Task 5)', 
     );
     expect(save).toHaveBeenCalledTimes(1);
     expect(save).toHaveBeenCalledWith(
-      {fieldId: 'f1', label: 'Study design'},
+      {rowId: 'f1', label: 'Study design'},
       {is_required: true},
     );
   });
@@ -495,7 +494,7 @@ describe('TemplateConfigGridPanel — control-cell write routing (B-5 Task 5)', 
 
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     expect(save).toHaveBeenCalledWith(
-      {fieldId: 'f1', label: 'Study design'},
+      {rowId: 'f1', label: 'Study design'},
       {
         field_type: 'number',
         allowed_values: null,
@@ -651,7 +650,7 @@ describe('TemplateConfigGridPanel — key-cell commit validation (B-5 review fix
 
     expect(save).toHaveBeenCalledTimes(1);
     expect(save).toHaveBeenCalledWith(
-      {fieldId: 'f1', label: 'Study design'},
+      {rowId: 'f1', label: 'Study design'},
       {name: 'new_key'},
     );
     expect(toast.error).not.toHaveBeenCalled();

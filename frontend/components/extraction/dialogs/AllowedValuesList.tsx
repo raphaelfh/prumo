@@ -12,11 +12,12 @@
  * label can never be confused.
  */
 
-import {useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type Ref} from 'react';
+import {useEffect, useRef, useState, type CSSProperties, type FocusEvent, type HTMLAttributes, type Ref} from 'react';
 import {Input} from '@/components/ui/input';
 import {IconButton} from '@/components/patterns/IconButton';
 import {Badge} from '@/components/ui/badge';
 import {GripVertical, Plus, X} from 'lucide-react';
+import {useTypedCell} from '@/components/extraction/template-config/useTypedCell';
 import {cn} from '@/lib/utils';
 import {t} from '@/lib/copy';
 import type {OptionItem} from '@/lib/extraction/options';
@@ -66,6 +67,7 @@ interface OptionRowProps {
   onEditChange: (draft: string) => void;
   /** Commits the draft; false when it was refused and the edit stays open. */
   onCommitEdit: () => boolean;
+  onLeaveEdit: (event: FocusEvent) => void;
   onCancelEdit: () => void;
   onRemove: () => void;
   /** Drag wiring, present only in the sortable list. */
@@ -85,6 +87,7 @@ function OptionRow({
   onStartEdit,
   onEditChange,
   onCommitEdit,
+  onLeaveEdit,
   onCancelEdit,
   onRemove,
   sortable,
@@ -134,7 +137,7 @@ function OptionRow({
                 onCancelEdit();
               }
             }}
-            onBlur={onCommitEdit}
+            onBlur={onLeaveEdit}
             disabled={disabled}
             maxLength={100}
             className={cn('h-7', edit.error && 'border-destructive')}
@@ -260,6 +263,11 @@ export function AllowedValuesList({
     return true;
   };
 
+  const isTyped = inputValue.trim() !== '';
+  const newOption = useTypedCell(isTyped, handleAdd);
+  const wasLabel = options.find((option) => option.value === edit?.value)?.label;
+  const rename = useTypedCell(edit !== null && edit.draft.trim() !== wasLabel, () => void commitEdit());
+
   const handleRemove = (index: number) => {
     onChange(options.filter((_, i) => i !== index));
   };
@@ -288,6 +296,7 @@ export function AllowedValuesList({
     onStartEdit: () => setEdit({value: option.value, draft: option.label, error: null}),
     onEditChange: (draft) => setEdit({value: option.value, draft, error: null}),
     onCommitEdit: commitEdit,
+    onLeaveEdit: rename.onBlur,
     onCancelEdit: () => setEdit(null),
     onRemove: () => handleRemove(index),
   });
@@ -307,7 +316,7 @@ export function AllowedValuesList({
             onKeyDown={handleKeyDown}
             // Typed and left: it was meant. The + button adds it itself.
             onBlur={(e) => {
-              if (inputValue.trim() && !listRef.current?.contains(e.relatedTarget)) handleAdd();
+              if (isTyped && !listRef.current?.contains(e.relatedTarget)) newOption.onBlur(e);
             }}
             maxLength={100}
             aria-label={t('extraction', 'optionAdd')}

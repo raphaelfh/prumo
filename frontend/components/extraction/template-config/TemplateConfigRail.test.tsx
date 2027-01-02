@@ -51,7 +51,6 @@ import {stubStructuralHistory} from '@/test/helpers/structuralHistoryStub';
 import {NO_FOCUS_REQUEST} from './useTemplateFocus';
 
 const sectionActions: TemplateSectionActions = {
-  onCommitRename: vi.fn(),
   onDelete: vi.fn(),
   onAddPerGroupSection: vi.fn(),
 };
@@ -142,6 +141,7 @@ beforeEach(() => {
   vi.mocked(useFieldSaves).mockReturnValue({
     saves: [],
     save: vi.fn(async () => true),
+    saveSection: vi.fn(),
     retry: vi.fn(),
     undo: vi.fn(),
   });

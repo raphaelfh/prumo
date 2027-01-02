@@ -126,7 +126,6 @@ export const extraction = {
     notStartedTitle: 'Nobody has started this article yet',
     notPublishedTitle: 'This article is not published yet',
     shownOncePublished: 'The answers are shown here once the article is published.',
-    labelUpdatedSuccess: 'Label updated successfully',
     instanceRemoveAction: 'Remove "{{label}}"',
     instanceRenameAction: 'Rename "{{label}}"',
     // Entry dialogs (every repeating section is an entry group). The key

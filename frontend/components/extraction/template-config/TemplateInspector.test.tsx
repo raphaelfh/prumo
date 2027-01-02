@@ -1,16 +1,8 @@
-import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen, waitFor} from '@testing-library/react';
+import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
-vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
-// The section pane's immediate-commit path (B-8 T6) goes through the
-// service; the hook's cache refresh needs only a QueryClient.
-vi.mock('@/services/templateService', () => ({
-  updateSection: vi.fn(),
-  republishTemplateVersion: vi.fn(),
-}));
 // With nothing selected the inspector renders the template
 // pane, whose instruction editor reads through templateInstructionService.
 // No test here renders that state (TemplateInspectorTemplatePane.test.tsx
@@ -21,10 +13,6 @@ vi.mock('@/services/templateInstructionService', () => ({
   updateTemplateInstruction: vi.fn(),
 }));
 
-import {toast} from 'sonner';
-
-import {TemplateWriteRefusal} from '@/services/templateRefusals';
-import {updateSection} from '@/services/templateService';
 import type {FieldSave} from '@/stores/templateSaves';
 
 import {TemplateInspector} from './TemplateInspector';
@@ -132,6 +120,8 @@ const fieldActions = () => ({
   onSaveField: vi.fn(),
   onRenameKey: vi.fn(),
   onMoveField: vi.fn(),
+  onSaveSection: vi.fn(),
+  onChangeEntryKey: vi.fn(),
   onRetrySave: vi.fn(),
   onUndoSave: vi.fn(),
 });
@@ -149,7 +139,6 @@ function renderInspector(
     formKey: 'f1',
     saves: [],
     actions: fieldActions(),
-    onChangeEntryKey: vi.fn(),
     focusGroup: null,
     sections: moveTargets,
     moveDisabled: false,
@@ -188,15 +177,10 @@ const groupTree = buildTemplateTree(
 const groupSection = groupTree[0];
 const childSection = groupSection.children[0];
 
-/** Section-pane render: the pane owns the immediate-commit mutation, so
- * it mounts under a QueryClient (queries/mutations never retry here). */
 function renderSection(
   selected: GridSection,
   over: Partial<Parameters<typeof TemplateInspector>[0]> = {},
 ) {
-  const client = new QueryClient({
-    defaultOptions: {queries: {retry: false}, mutations: {retry: false}},
-  });
   const props = {
     projectId: 'p1',
     templateId: 't1',
@@ -207,18 +191,13 @@ function renderSection(
     formKey: 'f1',
     saves: [],
     actions: fieldActions(),
-    onChangeEntryKey: vi.fn(),
     focusGroup: null,
     sections: moveTargets,
     moveDisabled: false,
     instruction: {draft: null, onDraftChange: vi.fn()},
     ...over,
   };
-  const view = render(
-    <QueryClientProvider client={client}>
-      <TemplateInspector {...props} />
-    </QueryClientProvider>,
-  );
+  const view = render(<TemplateInspector {...props} />);
   return {props, view};
 }
 
@@ -460,13 +439,14 @@ describe('TemplateInspector question form', () => {
     const user = userEvent.setup();
     const refused: FieldSave = {
       id: 1,
-      fieldId: 'f1',
+      kind: 'question',
+      rowId: 'f1',
       label: 'Study design',
       updates: {label: 'X'},
       status: 'failed',
       reason: 'The server did not answer.',
     };
-    const {props} = renderInspector({saves: [refused, {...refused, id: 2, fieldId: 'f2'}]});
+    const {props} = renderInspector({saves: [refused, {...refused, id: 2, rowId: 'f2'}]});
 
     expect(screen.getAllByText('changeNotSavedBody')).toHaveLength(1);
     await user.click(screen.getByRole('button', {name: 'changeTryAgain'}));
@@ -517,12 +497,6 @@ describe('TemplateInspector Section combobox (B-6 T4)', () => {
 });
 
 describe('TemplateInspector section pane — group (B-8 T6, D10)', () => {
-  beforeEach(() => {
-    vi.mocked(updateSection).mockReset();
-    vi.mocked(updateSection).mockResolvedValue({ok: true, data: {} as never});
-    vi.mocked(toast.error).mockClear();
-  });
-
   it('shows the kind line and an EDITABLE Repeats select (spec §5)', () => {
     renderSection(groupSection);
     expect(screen.getByText('inspectorGroupKindLine')).toBeInTheDocument();
@@ -534,177 +508,74 @@ describe('TemplateInspector section pane — group (B-8 T6, D10)', () => {
     expect(document.getElementById('inspector-section-repeats')).not.toBeNull();
   });
 
-  it('entry-label input commits IMMEDIATELY on blur via updateSection', async () => {
+  it('the name of one entry saves when it is left, once', async () => {
     const user = userEvent.setup();
-    renderSection(groupSection);
+    const {props} = renderSection(groupSection);
     const input = screen.getByLabelText('entryLabelLabel');
     expect(input).toHaveValue('algorithm');
 
     await user.clear(input);
-    await user.type(input, ' scenario ');
+    await user.type(input, ' scenario {Enter}');
     await user.tab();
 
-    await waitFor(() =>
-      expect(updateSection).toHaveBeenCalledWith('p1', 't1', 'grp', {
-        entry_label: 'scenario',
-      }),
-    );
-    expect(updateSection).toHaveBeenCalledTimes(1);
+    expect(props.actions.onSaveSection).toHaveBeenCalledExactlyOnceWith(groupSection, {entry_label: 'scenario'});
   });
 
-  it('Enter commits once (blur path), not twice', async () => {
+  it('left as it was, or emptied, it saves nothing and shows what it held', async () => {
     const user = userEvent.setup();
-    renderSection(groupSection);
+    const {props} = renderSection(groupSection);
     const input = screen.getByLabelText('entryLabelLabel');
-    await user.clear(input);
-    await user.type(input, 'scenario{Enter}');
-    await user.tab();
-
-    await waitFor(() => expect(updateSection).toHaveBeenCalledTimes(1));
-  });
-
-  it('an unchanged value is a no-op — no call', async () => {
-    const user = userEvent.setup();
-    renderSection(groupSection);
-    await user.click(screen.getByLabelText('entryLabelLabel'));
-    await user.tab();
-    expect(updateSection).not.toHaveBeenCalled();
-  });
-
-  it('an emptied value reverts the display and does not call', async () => {
-    const user = userEvent.setup();
-    renderSection(groupSection);
-    const input = screen.getByLabelText('entryLabelLabel');
-    await user.clear(input);
-    await user.tab();
-
-    expect(updateSection).not.toHaveBeenCalled();
-    expect(input).toHaveValue('algorithm');
-  });
-
-  it('a failed save keeps what was typed', async () => {
-    vi.mocked(updateSection).mockResolvedValue({
-      ok: false,
-      error: new Error('boom'),
-    });
-    const user = userEvent.setup();
-    renderSection(groupSection);
-    const input = screen.getByLabelText('entryLabelLabel');
-    await user.clear(input);
-    await user.type(input, 'scenario');
-    await user.tab();
-
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
-    expect(input).toHaveValue('scenario');
-  });
-
-  it('commit then immediate revert PATCHes BOTH (own-save baseline, not the stale prop)', async () => {
-    // Between a successful commit and the refetch-driven remount the
-    // `section` prop still carries the OLD noun — a revert edit must
-    // compare against the last COMMITTED value, or it silently sends
-    // nothing and snaps back (B-8 review finding 3).
-    const user = userEvent.setup();
-    renderSection(groupSection);
-    const input = screen.getByLabelText('entryLabelLabel');
-    await user.clear(input);
-    await user.type(input, 'scenario');
-    await user.tab();
-    await waitFor(() =>
-      expect(updateSection).toHaveBeenCalledWith('p1', 't1', 'grp', {
-        entry_label: 'scenario',
-      }),
-    );
-
     await user.click(input);
+    await user.tab();
     await user.clear(input);
-    await user.type(input, 'algorithm');
     await user.tab();
 
-    await waitFor(() =>
-      expect(updateSection).toHaveBeenCalledWith('p1', 't1', 'grp', {
-        entry_label: 'algorithm',
-      }),
-    );
-    expect(updateSection).toHaveBeenCalledTimes(2);
+    expect(props.actions.onSaveSection).not.toHaveBeenCalled();
+    expect(input).toHaveValue('algorithm');
+  });
+
+  it('a refused change says why, and can be tried again or undone', async () => {
+    const user = userEvent.setup();
+    const refused: FieldSave = {
+      id: 1,
+      kind: 'section',
+      rowId: 'grp',
+      label: 'Prediction models',
+      updates: {entry_label: 'scenario'},
+      status: 'failed',
+      reason: 'The server did not answer.',
+    };
+    const {props} = renderSection(groupSection, {saves: [refused, {...refused, id: 2, rowId: 'perf'}]});
+
+    expect(screen.getAllByText('changeNotSavedBody')).toHaveLength(1);
+    await user.click(screen.getByRole('button', {name: 'changeTryAgain'}));
+    await user.click(screen.getByRole('button', {name: 'changeUndo'}));
+
+    expect(props.actions.onRetrySave).toHaveBeenCalledWith(refused);
+    expect(props.actions.onUndoSave).toHaveBeenCalledWith(refused);
   });
 });
 
 describe('TemplateInspector section pane — per-model section (B-8 T6, D10)', () => {
-  beforeEach(() => {
-    vi.mocked(updateSection).mockReset();
-    vi.mocked(updateSection).mockResolvedValue({ok: true, data: {} as never});
-    vi.mocked(toast.error).mockClear();
-  });
-
   it('shows the locked placement line inside the parent group', () => {
     renderSection(childSection);
     expect(screen.getByText('inspectorInsideGroup')).toBeInTheDocument();
   });
 
-  it('Repeats select commits cardinality IMMEDIATELY', async () => {
+  it('Repeats saves the choice at once', async () => {
     const user = userEvent.setup();
-    renderSection(childSection);
+    const {props} = renderSection(childSection);
     const select = screen.getByLabelText('inspectorRepeatsLabel');
     expect(select).toHaveValue('one');
 
     await user.selectOptions(select, 'many');
 
-    await waitFor(() =>
-      expect(updateSection).toHaveBeenCalledWith('p1', 't1', 'perf', {
-        cardinality: 'many',
-      }),
-    );
-  });
-
-  it('the D5 many→one 409 surfaces the friendly copy and reverts the select', async () => {
-    vi.mocked(updateSection).mockResolvedValue({
-      ok: false,
-      error: new TemplateWriteRefusal('templateConfig.errors_cardinalityInUse'),
-    });
-    const user = userEvent.setup();
-    renderSection(childSection);
-    const select = screen.getByLabelText('inspectorRepeatsLabel');
-
-    await user.selectOptions(select, 'many');
-
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        'templateConfig.errors_cardinalityInUse',
-      ),
-    );
-    expect(select).toHaveValue('one');
+    expect(props.actions.onSaveSection).toHaveBeenCalledExactlyOnceWith(childSection, {cardinality: 'many'});
   });
 
   it('has no entry-label input while it does not repeat (the noun names entries)', () => {
     renderSection(childSection);
     expect(screen.queryByLabelText('entryLabelLabel')).toBeNull();
-  });
-
-  it('commit then immediate revert PATCHes BOTH (own-save baseline, not the stale prop)', async () => {
-    // After a successful many-commit the prop still says 'one' until
-    // the refetch remounts the pane; picking 'one' again must PATCH —
-    // the stale-prop guard used to swallow it and snap the select back
-    // (B-8 review finding 3).
-    const user = userEvent.setup();
-    renderSection(childSection);
-    const select = screen.getByLabelText('inspectorRepeatsLabel');
-
-    await user.selectOptions(select, 'many');
-    await waitFor(() =>
-      expect(updateSection).toHaveBeenCalledWith('p1', 't1', 'perf', {
-        cardinality: 'many',
-      }),
-    );
-
-    await user.selectOptions(select, 'one');
-
-    await waitFor(() =>
-      expect(updateSection).toHaveBeenCalledWith('p1', 't1', 'perf', {
-        cardinality: 'one',
-      }),
-    );
-    expect(updateSection).toHaveBeenCalledTimes(2);
-    expect(select).toHaveValue('one');
   });
 });
 

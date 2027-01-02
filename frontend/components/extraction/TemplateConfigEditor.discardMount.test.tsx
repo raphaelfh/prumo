@@ -48,7 +48,6 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 vi.mock('@/services/templateService', () => ({
   discardTemplateDraft: vi.fn(),
-  updateEntityTypeLabel: vi.fn(),
   // Only ever reached through `instanceof` on a FAILED discard, which this
   // file never produces — the binding just has to exist.
   TemplateDiscardRefusal: class TemplateDiscardRefusal extends Error {},

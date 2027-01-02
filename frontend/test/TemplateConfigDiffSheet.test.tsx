@@ -202,6 +202,7 @@ function mockGridDeps() {
   vi.mocked(useFieldSaves).mockReturnValue({
     saves: [],
     save: vi.fn(async () => true),
+    saveSection: vi.fn(),
     retry: vi.fn(),
     undo: vi.fn(),
   });
@@ -243,7 +244,6 @@ function ConfigSurface({forceDiffOpen = false}: {forceDiffOpen?: boolean}) {
         onDeleteField={vi.fn()}
         history={stubStructuralHistory()}
         sectionActions={{
-          onCommitRename: vi.fn(),
           onDelete: vi.fn(),
           onAddPerGroupSection: vi.fn(),
         }}
