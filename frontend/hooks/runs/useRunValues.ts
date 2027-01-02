@@ -507,6 +507,7 @@ export function useRunValues(args: UseRunValuesArgs) {
     acceptedProposalIdFor,
     /** Saving that a conflict stopped is not saved either: the header offers to try again. */
     saveState: activeState.conflicted ? 'error' as const : autosave.saveState,
+    failing: activeState.conflicted || autosave.failing,
     lastSavedAt: autosave.lastSavedAt,
     saveNow,
     undoLatestLocalDecision,

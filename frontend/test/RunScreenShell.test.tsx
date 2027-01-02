@@ -74,6 +74,7 @@ const noValues: ComponentProps<typeof RunScreenShell>["values"] = {
   conflicted: false,
   resumeDraftAfterConflict: vi.fn(async () => true),
   saveState: "idle",
+  failing: false,
   lastSavedAt: null,
   saveNow: vi.fn(async () => undefined),
   publishedBefore: {},
@@ -221,7 +222,7 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell (%s)", (kind) => {
     [390, "saving", true],
   ] as const)("at %ipx a save in state '%s' is told by the title: %s", (width, saveState, byTitle) => {
     const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ width } as DOMRect);
-    renderShell(kind, { values: { ...noValues, saveState } });
+    renderShell(kind, { values: { ...noValues, saveState, failing: saveState === "error" } });
     const titleRow = screen.getByRole("navigation", { name: "breadcrumb" }).parentElement!;
     const told = screen.getByText(saveState === "error" ? "Not saved" : /^Saving/);
     expect(titleRow.contains(told)).toBe(byTitle);
@@ -230,6 +231,15 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell (%s)", (kind) => {
       expect(again).toHaveLength(1);
       expect(titleRow.contains(again[0])).toBe(byTitle);
     }
+    rect.mockRestore();
+  });
+
+  it.each(["error", "dirty", "saving"] as const)("on a phone a failed save keeps its place among the controls until one succeeds: %s", (saveState) => {
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ width: 390 } as DOMRect);
+    renderShell(kind, { values: { ...noValues, saveState, failing: true } });
+    const controls = screen.getByTestId("run-stage-current").parentElement!.parentElement!;
+    expect(within(controls).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(within(controls).getByText(saveState === "saving" ? /^Saving/ : "Not saved")).toBeInTheDocument();
     rect.mockRestore();
   });
 
@@ -293,7 +303,7 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell (%s)", (kind) => {
     });
 
     it("an article removed as a duplicate says why nothing can be typed, and offers no step", async () => {
-      const { worklist } = renderShell(kind, { permissions: ARBITRATOR, values: { ...noValues, saveState: "error" as const },
+      const { worklist } = renderShell(kind, { permissions: ARBITRATOR, values: { ...noValues, saveState: "error" as const, failing: true },
         view: makeRunView({ others: "team", removed_duplicate: { kept_article_id: "art-3", kept_title: "The one that stays", takes_answers: false } }) });
       expect(screen.getByTestId(`${kind}-removed-notice`)).toHaveTextContent(/^This article was removed as a duplicate, so it takes no answers/);
       expect(screen.getByTestId("form-panel")).toHaveAttribute("data-readonly", "true");
@@ -325,14 +335,14 @@ describe.each(["extraction", "qa"] as const)("RunScreenShell (%s)", (kind) => {
 
   describe("a failed save", () => {
     it("offers to try again", async () => {
-      const values = { ...noValues, saveState: "error" as const };
+      const values = { ...noValues, saveState: "error" as const, failing: true };
       renderShell(kind, { values });
       await userEvent.click(screen.getByRole("button", { name: "Try again" }));
       expect(values.saveNow).toHaveBeenCalledOnce();
     });
 
     it("in a conflict, reads the newer answer first", async () => {
-      const values = { ...noValues, saveState: "error" as const, conflicted: true };
+      const values = { ...noValues, saveState: "error" as const, failing: true, conflicted: true };
       renderShell(kind, { values });
       await userEvent.click(screen.getByRole("button", { name: "Try again" }));
       expect(values.resumeDraftAfterConflict).toHaveBeenCalledOnce();

@@ -69,7 +69,7 @@ export interface RunScreenShellProps {
   titleAdornment?: ReactNode;
   progress: { completed: number; total: number };
   /** The form's values: their save state, and what was published before a reopen. */
-  values: Pick<RunValues, 'values' | 'saving' | 'conflicted' | 'resumeDraftAfterConflict' | 'saveState' | 'lastSavedAt' | 'saveNow' | 'publishedBefore' | 'unkept' | 'keepPublished'>;
+  values: Pick<RunValues, 'values' | 'saving' | 'conflicted' | 'resumeDraftAfterConflict' | 'saveState' | 'failing' | 'lastSavedAt' | 'saveNow' | 'publishedBefore' | 'unkept' | 'keepPublished'>;
   ai: {
     pendingCount: number;
     canExtract: boolean;
@@ -157,15 +157,17 @@ export function RunScreenShell(props: RunScreenShellProps) {
   const save = (
     <RunHeader.Save
       state={values.saveState}
+      failing={values.failing}
       lastSavedAt={values.lastSavedAt}
       // A refused retry is told by the slot itself. Past the answering stage the server takes no answer.
       onRetry={stage !== 'extract' ? undefined : () => void (values.conflicted ? values.resumeDraftAfterConflict() : values.saveNow().catch(() => undefined))}
       hidden={stage === null || lifecycle.finalized || runDetail?.removed_duplicate?.takes_answers === false}
     />
   );
-  // Below 64rem a failed save stands with its button among the controls, which are never cut. The
-  // other states stay by the title: they come and go at each save, and may not move a control.
-  const failedInControls = tightTitle && values.saveState === 'error';
+  // Below 64rem a failed save stands with its button among the controls, which are never cut, until
+  // a save works: each next try leaves it there. What comes and goes at every other save stays by
+  // the title, so that it moves no control.
+  const failedInControls = tightTitle && values.failing;
 
   // HeaderShell (inside RunHeader) owns the @container/headerbar. The palette
   // is a SIBLING of the header, not a child: it renders above it.
