@@ -143,6 +143,10 @@ export function OpenedRecord({articleId, view, show, ...props}: OpenedRecordProp
     back({replace: true, state: {...RECORD_GONE, why: isLeft && refusal ? refusal : undefined}});
   });
 
+  /** Where a stored answer leads. */
+  const [onward, setOnward] = useState<(() => void) | null>(null);
+  useOwnRedirect(onward !== null, () => onward?.());
+
   const {hasPdf, titleAnswer, onAddPdf, addPdfRef, dialog} = useFullText({
     projectId,
     isFullText,
@@ -210,8 +214,7 @@ export function OpenedRecord({articleId, view, show, ...props}: OpenedRecordProp
   const ended = (isStored: boolean, sent: Omit<Tried, 'error'>) => {
     if (!mounted.current) return;
     if (isStored) {
-      if (next) openRow(next, looks, {replace: true});
-      else back({replace: true});
+      setOnward(() => () => (next ? openRow(next, looks, {replace: true}) : back({replace: true})));
       return;
     }
     setGiven(false);

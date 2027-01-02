@@ -28,6 +28,7 @@ import {ViewActive} from "@/contexts/ViewActiveContext";
 import {t} from "@/lib/copy";
 import {articleSelectionOf, type ArticleSelection} from "@/lib/articleSelection";
 import {useGuardedNavigate} from "@/hooks/useLeaveGuard";
+import {useOwnRedirect} from "@/hooks/useOwnRedirect";
 import {focusableUntilBlur, focusedOpener, returnFocus} from "@/lib/dialogOpener";
 import {ARTICLES_VIEW_PARAM, articlesViewOf, FOCUS_SOURCES} from "@/lib/protocol/view";
 import {invalidateProjectArticles} from "@/lib/query-keys/articles";
@@ -66,10 +67,8 @@ export default function ProjectView() {
     // The Zotero settings lead back here with the import they interrupted.
     const resumesZotero = opensZoteroImport(location.state);
     const [importDialog, setImportDialog] = useState<ImportMethod | null>(resumesZotero ? 'zotero' : null);
-    useEffect(() => {
-        // Asked once: a reload, or Back to this page, does not open it again.
-        if (resumesZotero) void navigate({pathname: location.pathname, search: location.search}, {replace: true});
-    }, [resumesZotero, navigate, location.pathname, location.search]);
+    // Asked once: a reload, or Back to this page, does not open it again.
+    useOwnRedirect(resumesZotero, () => void navigate({pathname: location.pathname, search: location.search}, {replace: true}));
     const importOpener = useRef<HTMLElement | null>(null);
     // The tab's content is always there to take the focus when the opener is not.
     const content = useRef<HTMLDivElement>(null);
@@ -153,43 +152,14 @@ export default function ProjectView() {
         );
     };
 
-    useEffect(() => {
-        // Checked here, not in the updater: the updater navigates whatever it returns, and that drops
-        // the state the entry came with (the section a sidebar click asked for).
-        const leftover = ['articleEditor', 'articleId', 'articleView'].some((key) => searchParams.get(key));
-        if (activeTab !== 'articles' && leftover) {
-            setSearchParams(
-                (prev) => {
-                    const next = new URLSearchParams(prev);
-                    next.delete('articleEditor');
-                    next.delete('articleId');
-                    next.delete('articleView');
-                    return next;
-                },
-                {replace: true}
-            );
-        }
-    }, [activeTab, searchParams, setSearchParams]);
-
-    useEffect(() => {
-        if (activeTab !== 'articles') {
-            return;
-        }
-        const mode = searchParams.get('articleEditor');
-        const id = searchParams.get('articleId');
-        if (mode === 'edit' && !id) {
-            setSearchParams(
-                (prev) => {
-                    const next = new URLSearchParams(prev);
-                    next.delete('articleEditor');
-                    next.delete('articleId');
-                    next.delete('articleView');
-                    return next;
-                },
-                {replace: true}
-            );
-        }
-    }, [activeTab, searchParams, setSearchParams]);
+    // An article form left in the address of another section, or one that names no article.
+    // Checked here, not in the updater: the updater navigates whatever it returns, and that drops
+    // the state the entry came with (the section a sidebar click asked for).
+    const hasStrayEditor =
+        activeTab === 'articles'
+            ? searchParams.get('articleEditor') === 'edit' && !searchParams.get('articleId')
+            : ['articleEditor', 'articleId', 'articleView'].some((key) => searchParams.get(key));
+    useOwnRedirect(hasStrayEditor, closeArticleEditor);
 
   // New project selected: show the spinner again instead of leaving the old
   // project's data on screen (#110). Adjusted during render so the effect

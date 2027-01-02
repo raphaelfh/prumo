@@ -2,7 +2,7 @@
 import {QueryClientProvider} from '@tanstack/react-query';
 import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import {http, HttpResponse} from 'msw';
-import {useEffect} from 'react';
+import {use, useEffect} from 'react';
 import {MemoryRouter, useLocation, useNavigate, useSearchParams, type NavigateFunction} from 'react-router';
 import {expect, vi} from 'vitest';
 
@@ -38,6 +38,7 @@ import type {
   ScreeningRecordRow,
   ScreeningRecordsRead,
 } from '@/services/screeningService';
+import {held} from '@/test/helpers/held';
 import {quiet} from '@/test/helpers/answerClock';
 import {server} from '@/test/mocks/server';
 const ASSIGNMENT_URL = '*/api/v1/screening/assignments/:assignmentId';
@@ -289,6 +290,12 @@ function Navigator() {
 }
 
 const request = {requesting: false, requestFailed: false, request: vi.fn(), stopped: false, retry: vi.fn()};
+/** Another section, whose page is still loading until `release`. */
+export let elsewhere = held();
+function Elsewhere() {
+  use(elsewhere.promise);
+  return <p>Another section</p>;
+}
 function Screens({cfg}: {cfg: ScreeningConfigRead}) {
   const [params] = useSearchParams();
   const {view, phase, show, record} = screeningPlace(params, {canManage: false});
@@ -299,6 +306,7 @@ function Screens({cfg}: {cfg: ScreeningConfigRead}) {
   else if (record !== null || view === 'queue') {
     page = <TitleRecord phase={phase} projectId="p1" config={cfg} view={view} record={record} show={show} views={[]} />;
   } else if (view === 'second_look') page = <SecondLook projectId="p1" config={cfg} />;
+  if (params.get('tab') !== 'screening') page = <Elsewhere />;
   return (
     <>
       <output data-testid="address">{useLocation().search}</output>
@@ -312,6 +320,7 @@ function Screens({cfg}: {cfg: ScreeningConfigRead}) {
 export let client: AppQueryClient;
 /** `before`: what the cache holds as the screen opens. */
 export function mount(cfg: ScreeningConfigRead, path: string, before?: (cache: AppQueryClient) => void) {
+  elsewhere = held();
   client = new AppQueryClient({defaultOptions: {queries: {...queryDefaultOptions.queries, retry: false}}});
   // The full-text queue reads its list only once the config says that there is that step.
   client.setQueryData(screeningKeys.config('p1'), cfg);

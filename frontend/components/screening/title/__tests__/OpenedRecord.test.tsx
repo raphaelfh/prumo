@@ -21,6 +21,7 @@ import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import type {ScreeningAssignmentRead, ScreeningConfigRead} from '@/services/screeningService';
 
 import {quiet, stopAnswerClock} from '@/test/helpers/answerClock';
+import {held} from '@/test/helpers/held';
 import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {
   ONE,
@@ -47,6 +48,8 @@ import {
   CHANGEABLE,
   DIFFER,
   closingAsks,
+  elsewhere,
+  navigate,
 } from '@/test/helpers/openedRecord';
 
 settleRequestsBetweenTests();
@@ -102,6 +105,25 @@ describe('OpenedRecord: look again', () => {
     await waitFor(() => expect(address()).toBe('title_abstract&show=all'));
     expect(state.decisions.map(({decision}) => decision)).toEqual(['include']);
     await waitFor(() => expect(live()).toHaveTextContent('Barros 2020: Include saved'));
+  });
+
+  it('another section pressed while a change is saved stays, also when the save ends before its page is drawn', async () => {
+    const {state} = backend({1: CHANGEABLE});
+    const save = held();
+    state.hold = save.promise;
+    mount(ONE, 'title_abstract&show=all&article=art1');
+    await reading('Barros');
+    key('i');
+    expect(await screen.findByText('Saving…')).toBeInTheDocument();
+    // As in the browser: inside `act` React does not draw a page that waited, once another update came between.
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
+    void navigate('/projects/p1?tab=overview');
+    save.release();
+    await waitFor(() => expect(live()).toHaveTextContent('Barros 2020: Include saved'));
+    elsewhere.release();
+    expect(await screen.findByText('Another section')).toBeInTheDocument();
+    expect(address()).toBe('?tab=overview');
+    vi.unstubAllGlobals();
   });
 
   it.each([
@@ -334,7 +356,7 @@ describe('OpenedRecord: settling', () => {
 
   it('there is no Maybe without a full-text step', async () => {
     const {state} = backend({1: DIFFER});
-    mount(config({...TWO, full_text_reviewer_count: null}), 'second_look&article=art1');
+    mount(config({...TWO, full_text_reviewer_count: null, full_text_decides: 'none'}), 'second_look&article=art1');
     await reading('Barros');
     expect(answers()).toEqual(['Exclude', 'Include']);
     key('m');
