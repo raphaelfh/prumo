@@ -16890,9 +16890,10 @@ export interface components {
          * @description Create a section (entity type) in the path template.
          *
          *     ``role`` is gone (0069): a section's place in the tree is its
-         *     ``parent_entity_type_id`` plus its ``cardinality``. ``sort_order`` is
-         *     deliberately ABSENT: the server computes max+1 template-wide inside
-         *     the INSERT itself, killing the frontend's read-then-write race.
+         *     ``parent_entity_type_id`` plus its ``cardinality``. A new section sends
+         *     no ``sort_order``: the server computes max+1 template-wide inside the
+         *     INSERT itself, killing the frontend's read-then-write race. Undo of a
+         *     delete sends the one the section had; the service makes room for it.
          *     Whether the named parent may HAVE children — it must repeat — is the
          *     service's job, because it needs the parent row; parent OWNERSHIP
          *     (parent belongs to THIS template) is the service's BOLA job.
@@ -16931,6 +16932,8 @@ export interface components {
              * @description The client's name for this create. Sent again with the same one, after an answer that was lost, it returns what the first request made.
              */
             request_id?: string | null;
+            /** Sort Order */
+            sort_order?: number | null;
         };
         /**
          * SectionDeleteResponse

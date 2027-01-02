@@ -11,6 +11,7 @@ and any section/parent id must belong to THAT template.
 Server-side ``sort_order``: computed as max+1 template-wide by a scalar
 subquery inside the INSERT itself, killing the frontend's
 read-then-write race (two racing creates no longer read the same max).
+A deleted section that comes back names the position it had.
 
 Draft-marker contract (B-4): every write here fires the 0048 AFTER-row
 trigger, which stamps ``config_draft_since`` on the owning template and
@@ -31,7 +32,7 @@ Services flush, never commit (the endpoint owns the transaction).
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import Select, delete, func, select
+from sqlalchemy import Select, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -140,6 +141,22 @@ async def owned_section(
     return section
 
 
+async def _make_room(db: AsyncSession, *, template_id: UUID, sort_order: int) -> None:
+    """Move this position and the later ones up by one, only when a section has it."""
+    in_template = ExtractionEntityType.project_template_id == template_id
+    taken = await db.scalar(
+        select(ExtractionEntityType.id)
+        .where(in_template, ExtractionEntityType.sort_order == sort_order)
+        .limit(1)
+    )
+    if taken is not None:
+        await db.execute(
+            update(ExtractionEntityType)
+            .where(in_template, ExtractionEntityType.sort_order >= sort_order)
+            .values(sort_order=ExtractionEntityType.sort_order + 1)
+        )
+
+
 async def create_section(
     db: AsyncSession,
     *,
@@ -147,7 +164,7 @@ async def create_section(
     template_id: UUID,
     payload: SectionCreateRequest,
 ) -> SectionRead:
-    """Create a section in the template; sort_order is server-computed.
+    """Create a section in the template, last unless the payload names its place.
 
     Raises ProjectTemplateNotFoundError / SectionNotFoundError (BOLA) or
     SectionParentMustRepeatError (the named parent is not an entry group)."""
@@ -165,6 +182,9 @@ async def create_section(
                 "A section's parent must repeat: only an entry group owns per-entry children"
             )
 
+    sort_order = payload.sort_order
+    if sort_order is not None:
+        await _make_room(db, template_id=template_id, sort_order=sort_order)
     next_sort_order = (
         select(func.coalesce(func.max(ExtractionEntityType.sort_order), 0) + 1)
         .where(ExtractionEntityType.project_template_id == template_id)
@@ -183,7 +203,7 @@ async def create_section(
         # None on every other (the schema refuses it there).
         entry_label=payload.entry_label,
         is_required=payload.is_required,
-        sort_order=next_sort_order,
+        sort_order=next_sort_order if sort_order is None else sort_order,
     )
     db.add(section)
     await db.flush()

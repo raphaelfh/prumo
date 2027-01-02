@@ -333,9 +333,10 @@ class SectionCreateRequest(BaseModel):
     """Create a section (entity type) in the path template.
 
     ``role`` is gone (0069): a section's place in the tree is its
-    ``parent_entity_type_id`` plus its ``cardinality``. ``sort_order`` is
-    deliberately ABSENT: the server computes max+1 template-wide inside
-    the INSERT itself, killing the frontend's read-then-write race.
+    ``parent_entity_type_id`` plus its ``cardinality``. A new section sends
+    no ``sort_order``: the server computes max+1 template-wide inside the
+    INSERT itself, killing the frontend's read-then-write race. Undo of a
+    delete sends the one the section had; the service makes room for it.
     Whether the named parent may HAVE children — it must repeat — is the
     service's job, because it needs the parent row; parent OWNERSHIP
     (parent belongs to THIS template) is the service's BOLA job.
@@ -358,6 +359,7 @@ class SectionCreateRequest(BaseModel):
     parent_entity_type_id: UUID | None = None
     entry_label: SectionEntryLabel | None = None
     is_required: bool = False
+    sort_order: int | None = Field(default=None, ge=0)
     request_id: RequestId = None
 
     @model_validator(mode="after")

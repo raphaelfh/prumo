@@ -197,11 +197,9 @@ async def _update(
 
 
 class TestCreateRequestRules:
-    def test_client_supplied_sort_order_is_rejected(self) -> None:
-        # sort_order is server-computed for sections (kills the frontend
-        # read-then-write race); extra="forbid" refuses the key outright.
+    def test_a_negative_position_is_rejected(self) -> None:
         with pytest.raises(ValidationError, match="sort_order"):
-            make_create(sort_order=99)
+            make_create(sort_order=-1)
 
     def test_a_parent_may_be_named_without_any_role(self) -> None:
         """`role` was REQUIRED and had to agree with the parent. A nested
@@ -466,6 +464,40 @@ async def test_sort_order_is_server_computed_and_increasing(db_session: AsyncSes
 
 
 # =================== UPDATE ===================
+
+
+@pytest.mark.asyncio
+async def test_a_position_is_taken_and_later_sections_make_room_only_when_it_is_in_use(
+    db_session: AsyncSession,
+) -> None:
+    """A deleted section comes back where it was (Undo in Form setup)."""
+    template_id = await _fresh_clone(db_session)
+
+    async def positions() -> dict[str, int]:
+        rows = await db_session.execute(
+            select(ExtractionEntityType.name, ExtractionEntityType.sort_order)
+            .where(ExtractionEntityType.project_template_id == template_id)
+            .execution_options(populate_existing=True)
+        )
+        return dict(rows.tuples().all())
+
+    async def create(name: str, sort_order: int | None = None) -> int:
+        read = await create_section(
+            db_session,
+            project_id=SEED.secondary_project,
+            template_id=template_id,
+            payload=make_create(name=name, label=name, sort_order=sort_order),
+        )
+        return read.sort_order
+
+    before = await positions()
+    last = max(before.values())
+    assert await create("far", last + 5) == last + 5
+    assert await create("free", last + 2) == last + 2
+    assert await positions() == {**before, "far": last + 5, "free": last + 2}
+
+    assert await create("between", last + 2) == last + 2
+    assert await positions() == {**before, "between": last + 2, "free": last + 3, "far": last + 6}
 
 
 @pytest.mark.asyncio
